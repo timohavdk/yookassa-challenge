@@ -1,0 +1,401 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="yookassa-chalenge" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:documentation>6.2 Проверка статуса оплаты</bpmn:documentation>
+    <bpmn:participant id="Participant_main" name="Сервис" processRef="Process_1" />
+    <bpmn:participant id="Participant_tg" name="Telegram Bot API" />
+    <bpmn:participant id="Participant_yk" name="ЮKassa (MCP и API)" />
+    <bpmn:messageFlow id="MessageFlow_1" name="get_payment через MCP" sourceRef="t_mcp" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_2" name="GET /payments" sourceRef="t_sync" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_3" name="GET /payments/{id}" sourceRef="t_sync1" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_4" name="«Оплата получена»" sourceRef="t_sendTpl" targetRef="Participant_tg" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_1" name="6.2 Проверка статуса оплаты" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_O" name="Предприниматель">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_how</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_askAg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_open</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_refresh</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_tpl</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_send</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_paid2</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_S" name="Сервис (веб-интерфейс и бэкенд)">
+        <bpmn:flowNodeRef>t_sync</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_sync1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_j</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_store</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_status</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_pend</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_repl</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_warn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_jp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_sendTpl</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_paid</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_A" name="Агент">
+        <bpmn:flowNodeRef>t_mcp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_reissue</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_cancel</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Нужно узнать статус оплаты">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="gw_how" name="Способ проверки">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_askAg" name="Спросить агента «Клиент оплатил?»">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t_open" name="Открыть диалог или список диалогов">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t_refresh" name="Нажать «Обновить» у статуса">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="t_mcp" name="Запросить статус через MCP ЮKassa">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="t_sync" name="Сверить статусы неоплаченных и заменённых счетов">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="t_sync1" name="Запросить статус счёта">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gw_j" name="">
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="t_store" name="Сохранить статус и время проверки">
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gw_status" name="Статус платежа">
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+      <bpmn:outgoing>Flow_13</bpmn:outgoing>
+      <bpmn:outgoing>Flow_14</bpmn:outgoing>
+      <bpmn:outgoing>Flow_16</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="e_pend" name="Ожидает оплаты">
+      <bpmn:incoming>Flow_13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:task id="t_reissue" name="Показать «Отменён», предложить выставить счёт повторно">
+      <bpmn:incoming>Flow_14</bpmn:incoming>
+      <bpmn:outgoing>Flow_15</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="e_cancel" name="Счёт отменён">
+      <bpmn:incoming>Flow_15</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="gw_repl" name="Счёт был заменён?">
+      <bpmn:incoming>Flow_16</bpmn:incoming>
+      <bpmn:outgoing>Flow_17</bpmn:outgoing>
+      <bpmn:outgoing>Flow_18</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="t_warn" name="Предупредить о двойной оплате, предложить возврат">
+      <bpmn:incoming>Flow_17</bpmn:incoming>
+      <bpmn:outgoing>Flow_19</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="gw_jp" name="">
+      <bpmn:incoming>Flow_18</bpmn:incoming>
+      <bpmn:incoming>Flow_19</bpmn:incoming>
+      <bpmn:outgoing>Flow_20</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_tpl" name="Решить, отправить ли шаблон «Оплата получена»">
+      <bpmn:incoming>Flow_20</bpmn:incoming>
+      <bpmn:outgoing>Flow_21</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_send" name="Отправить?">
+      <bpmn:incoming>Flow_21</bpmn:incoming>
+      <bpmn:outgoing>Flow_22</bpmn:outgoing>
+      <bpmn:outgoing>Flow_24</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="t_sendTpl" name="Отправить шаблон клиенту">
+      <bpmn:incoming>Flow_22</bpmn:incoming>
+      <bpmn:outgoing>Flow_23</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="e_paid" name="Оплачен, клиент уведомлён">
+      <bpmn:incoming>Flow_23</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="e_paid2" name="Оплачен">
+      <bpmn:incoming>Flow_24</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="start" targetRef="gw_how" />
+    <bpmn:sequenceFlow id="Flow_2" name="Агент" sourceRef="gw_how" targetRef="t_askAg" />
+    <bpmn:sequenceFlow id="Flow_3" name="Открытие" sourceRef="gw_how" targetRef="t_open" />
+    <bpmn:sequenceFlow id="Flow_4" name="Обновить" sourceRef="gw_how" targetRef="t_refresh" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="t_askAg" targetRef="t_mcp" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="t_open" targetRef="t_sync" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="t_refresh" targetRef="t_sync1" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="t_mcp" targetRef="gw_j" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="t_sync" targetRef="gw_j" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="t_sync1" targetRef="gw_j" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="gw_j" targetRef="t_store" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="t_store" targetRef="gw_status" />
+    <bpmn:sequenceFlow id="Flow_13" name="pending" sourceRef="gw_status" targetRef="e_pend" />
+    <bpmn:sequenceFlow id="Flow_14" name="canceled" sourceRef="gw_status" targetRef="t_reissue" />
+    <bpmn:sequenceFlow id="Flow_15" sourceRef="t_reissue" targetRef="e_cancel" />
+    <bpmn:sequenceFlow id="Flow_16" name="succeeded" sourceRef="gw_status" targetRef="gw_repl" />
+    <bpmn:sequenceFlow id="Flow_17" name="Да" sourceRef="gw_repl" targetRef="t_warn" />
+    <bpmn:sequenceFlow id="Flow_18" name="Нет" sourceRef="gw_repl" targetRef="gw_jp" />
+    <bpmn:sequenceFlow id="Flow_19" sourceRef="t_warn" targetRef="gw_jp" />
+    <bpmn:sequenceFlow id="Flow_20" sourceRef="gw_jp" targetRef="t_tpl" />
+    <bpmn:sequenceFlow id="Flow_21" sourceRef="t_tpl" targetRef="gw_send" />
+    <bpmn:sequenceFlow id="Flow_22" name="Да" sourceRef="gw_send" targetRef="t_sendTpl" />
+    <bpmn:sequenceFlow id="Flow_23" sourceRef="t_sendTpl" targetRef="e_paid" />
+    <bpmn:sequenceFlow id="Flow_24" name="Нет" sourceRef="gw_send" targetRef="e_paid2" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_main_di" bpmnElement="Participant_main" isHorizontal="true">
+        <dc:Bounds x="150" y="210" width="2990" height="970" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_O_di" bpmnElement="Lane_O" isHorizontal="true">
+        <dc:Bounds x="180" y="210" width="2960" height="410" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_S_di" bpmnElement="Lane_S" isHorizontal="true">
+        <dc:Bounds x="180" y="620" width="2960" height="410" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_A_di" bpmnElement="Lane_A" isHorizontal="true">
+        <dc:Bounds x="180" y="1030" width="2960" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_tg_di" bpmnElement="Participant_tg" isHorizontal="true" isExpanded="false">
+        <dc:Bounds x="150" y="80" width="2990" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_yk_di" bpmnElement="Participant_yk" isHorizontal="true" isExpanded="false">
+        <dc:Bounds x="150" y="1250" width="2990" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="302" y="267" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="260" y="308" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_how_di" bpmnElement="gw_how" isMarkerVisible="true">
+        <dc:Bounds x="475" y="260" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="430" y="215" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_askAg_di" bpmnElement="t_askAg">
+        <dc:Bounds x="615" y="245" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_open_di" bpmnElement="t_open">
+        <dc:Bounds x="615" y="375" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_refresh_di" bpmnElement="t_refresh">
+        <dc:Bounds x="615" y="505" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_mcp_di" bpmnElement="t_mcp">
+        <dc:Bounds x="795" y="1065" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_sync_di" bpmnElement="t_sync">
+        <dc:Bounds x="975" y="785" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_sync1_di" bpmnElement="t_sync1">
+        <dc:Bounds x="1155" y="915" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_j_di" bpmnElement="gw_j" isMarkerVisible="true">
+        <dc:Bounds x="1375" y="670" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1330" y="625" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_store_di" bpmnElement="t_store">
+        <dc:Bounds x="1515" y="655" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_status_di" bpmnElement="gw_status" isMarkerVisible="true">
+        <dc:Bounds x="1735" y="670" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1690" y="625" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_pend_di" bpmnElement="e_pend">
+        <dc:Bounds x="1922" y="937" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1880" y="978" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_reissue_di" bpmnElement="t_reissue">
+        <dc:Bounds x="1875" y="1065" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_cancel_di" bpmnElement="e_cancel">
+        <dc:Bounds x="2102" y="1087" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2060" y="1128" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_repl_di" bpmnElement="gw_repl" isMarkerVisible="true">
+        <dc:Bounds x="1915" y="670" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1870" y="625" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_warn_di" bpmnElement="t_warn">
+        <dc:Bounds x="2055" y="785" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_jp_di" bpmnElement="gw_jp" isMarkerVisible="true">
+        <dc:Bounds x="2275" y="670" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2230" y="625" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_tpl_di" bpmnElement="t_tpl">
+        <dc:Bounds x="2415" y="245" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_send_di" bpmnElement="gw_send" isMarkerVisible="true">
+        <dc:Bounds x="2635" y="260" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2590" y="215" width="140" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_sendTpl_di" bpmnElement="t_sendTpl">
+        <dc:Bounds x="2775" y="655" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_paid_di" bpmnElement="e_paid">
+        <dc:Bounds x="3002" y="677" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2960" y="718" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_paid2_di" bpmnElement="e_paid2">
+        <dc:Bounds x="3002" y="397" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2960" y="438" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="338" y="285" />
+        <di:waypoint x="475" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="525" y="285" />
+        <di:waypoint x="615" y="285" />
+        <bpmndi:BPMNLabel><dc:Bounds x="531" y="255" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="500" y="310" />
+        <di:waypoint x="500" y="415" />
+        <di:waypoint x="615" y="415" />
+        <bpmndi:BPMNLabel><dc:Bounds x="508" y="389" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="500" y="310" />
+        <di:waypoint x="500" y="545" />
+        <di:waypoint x="615" y="545" />
+        <bpmndi:BPMNLabel><dc:Bounds x="508" y="519" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="745" y="285" />
+        <di:waypoint x="860" y="285" />
+        <di:waypoint x="860" y="1065" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="745" y="415" />
+        <di:waypoint x="1040" y="415" />
+        <di:waypoint x="1040" y="785" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="745" y="545" />
+        <di:waypoint x="1220" y="545" />
+        <di:waypoint x="1220" y="915" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="925" y="1105" />
+        <di:waypoint x="1400" y="1105" />
+        <di:waypoint x="1400" y="720" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1105" y="825" />
+        <di:waypoint x="1400" y="825" />
+        <di:waypoint x="1400" y="720" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="1285" y="955" />
+        <di:waypoint x="1400" y="955" />
+        <di:waypoint x="1400" y="720" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="1425" y="695" />
+        <di:waypoint x="1515" y="695" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="1645" y="695" />
+        <di:waypoint x="1735" y="695" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13">
+        <di:waypoint x="1760" y="720" />
+        <di:waypoint x="1760" y="955" />
+        <di:waypoint x="1922" y="955" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1768" y="929" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_14_di" bpmnElement="Flow_14">
+        <di:waypoint x="1760" y="720" />
+        <di:waypoint x="1760" y="1105" />
+        <di:waypoint x="1875" y="1105" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1768" y="1079" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_15_di" bpmnElement="Flow_15">
+        <di:waypoint x="2005" y="1105" />
+        <di:waypoint x="2102" y="1105" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_16_di" bpmnElement="Flow_16">
+        <di:waypoint x="1785" y="695" />
+        <di:waypoint x="1915" y="695" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1791" y="665" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_17_di" bpmnElement="Flow_17">
+        <di:waypoint x="1940" y="720" />
+        <di:waypoint x="1940" y="825" />
+        <di:waypoint x="2055" y="825" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1948" y="799" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_18_di" bpmnElement="Flow_18">
+        <di:waypoint x="1965" y="695" />
+        <di:waypoint x="2275" y="695" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1971" y="665" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_19_di" bpmnElement="Flow_19">
+        <di:waypoint x="2185" y="825" />
+        <di:waypoint x="2300" y="825" />
+        <di:waypoint x="2300" y="720" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_20_di" bpmnElement="Flow_20">
+        <di:waypoint x="2300" y="670" />
+        <di:waypoint x="2300" y="285" />
+        <di:waypoint x="2415" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_21_di" bpmnElement="Flow_21">
+        <di:waypoint x="2545" y="285" />
+        <di:waypoint x="2635" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_22_di" bpmnElement="Flow_22">
+        <di:waypoint x="2660" y="310" />
+        <di:waypoint x="2660" y="695" />
+        <di:waypoint x="2775" y="695" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2668" y="669" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_23_di" bpmnElement="Flow_23">
+        <di:waypoint x="2905" y="695" />
+        <di:waypoint x="3002" y="695" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_24_di" bpmnElement="Flow_24">
+        <di:waypoint x="2660" y="310" />
+        <di:waypoint x="2660" y="415" />
+        <di:waypoint x="3002" y="415" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2668" y="389" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_1_di" bpmnElement="MessageFlow_1">
+        <di:waypoint x="848" y="1145" />
+        <di:waypoint x="848" y="1250" />
+        <bpmndi:BPMNLabel><dc:Bounds x="732" y="1216" width="110" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_2_di" bpmnElement="MessageFlow_2">
+        <di:waypoint x="1028" y="865" />
+        <di:waypoint x="1028" y="1250" />
+        <bpmndi:BPMNLabel><dc:Bounds x="912" y="1216" width="110" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_3_di" bpmnElement="MessageFlow_3">
+        <di:waypoint x="1208" y="995" />
+        <di:waypoint x="1208" y="1250" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1092" y="1216" width="110" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_4_di" bpmnElement="MessageFlow_4">
+        <di:waypoint x="2828" y="655" />
+        <di:waypoint x="2828" y="140" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2712" y="621" width="110" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

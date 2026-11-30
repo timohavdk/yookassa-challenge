@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="yookassa-chalenge" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:documentation>1.4 Выход</bpmn:documentation>
+    <bpmn:participant id="Participant_main" name="Сервис" processRef="Process_1" />
+    <bpmn:participant id="Participant_tg" name="Telegram Bot API" />
+    <bpmn:messageFlow id="MessageFlow_1" name="Webhook" sourceRef="Participant_tg" targetRef="s_msg" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_1" name="1.4 Выход" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_O" name="Предприниматель">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_logout</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_logout</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_S" name="Сервис (веб-интерфейс и бэкенд)">
+        <bpmn:flowNodeRef>t_endSess</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>s_msg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_store</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_store</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Открыто меню пользователя">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="t_logout" name="Нажать «Выйти»">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="t_endSess" name="Завершить сессию">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="e_logout" name="Страница входа">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="s_msg" name="Клиент написал в бота после выхода">
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_s_msg" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="t_store" name="Сохранить сообщение как непрочитанное">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="e_store" name="Сообщение ждёт в списке диалогов">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="start" targetRef="t_logout" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="t_logout" targetRef="t_endSess" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="t_endSess" targetRef="e_logout" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="s_msg" targetRef="t_store" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="t_store" targetRef="e_store" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_main_di" bpmnElement="Participant_main" isHorizontal="true">
+        <dc:Bounds x="150" y="80" width="830" height="430" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_O_di" bpmnElement="Lane_O" isHorizontal="true">
+        <dc:Bounds x="180" y="80" width="800" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_S_di" bpmnElement="Lane_S" isHorizontal="true">
+        <dc:Bounds x="180" y="230" width="800" height="280" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_tg_di" bpmnElement="Participant_tg" isHorizontal="true" isExpanded="false">
+        <dc:Bounds x="150" y="580" width="830" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="302" y="137" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="260" y="178" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_logout_di" bpmnElement="t_logout">
+        <dc:Bounds x="435" y="115" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_endSess_di" bpmnElement="t_endSess">
+        <dc:Bounds x="615" y="265" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_logout_di" bpmnElement="e_logout">
+        <dc:Bounds x="842" y="137" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="800" y="178" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s_msg_di" bpmnElement="s_msg">
+        <dc:Bounds x="482" y="417" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="440" y="458" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_store_di" bpmnElement="t_store">
+        <dc:Bounds x="615" y="395" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_store_di" bpmnElement="e_store">
+        <dc:Bounds x="842" y="417" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="800" y="458" width="120" height="40" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="338" y="155" />
+        <di:waypoint x="435" y="155" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="565" y="155" />
+        <di:waypoint x="680" y="155" />
+        <di:waypoint x="680" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="745" y="305" />
+        <di:waypoint x="860" y="305" />
+        <di:waypoint x="860" y="173" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="518" y="435" />
+        <di:waypoint x="615" y="435" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="745" y="435" />
+        <di:waypoint x="842" y="435" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_1_di" bpmnElement="MessageFlow_1">
+        <di:waypoint x="512" y="580" />
+        <di:waypoint x="512" y="453" />
+        <bpmndi:BPMNLabel><dc:Bounds x="518" y="546" width="110" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
