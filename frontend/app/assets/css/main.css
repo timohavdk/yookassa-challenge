@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme static {
+  --font-sans: "Segoe UI", "Helvetica Neue", arial, sans-serif;
+  --color-brand-50: #f5faff;
+  --color-brand-100: #e9f2fc;
+  --color-brand-200: #bdd9f5;
+  --color-brand-300: #92bbe7;
+  --color-brand-500: #0070f0;
+  --color-brand-600: #0066db;
+  --color-brand-700: #0062d1;
+  --color-brand-800: #004fa8;
+  --color-brand-900: #0a2540;
+  --color-brand-950: #07192c;
+}
+
+:root {
+  --app-text: #0a2540;
+  --app-text-muted: #607590;
+  --app-bg: #fff;
+  --app-bg-muted: #f7fafc;
+  --app-error: #f00000;
+  --app-success: #009973;
+  --app-link: #07f;
+  --app-primary: #0070f0;
+  --ui-primary: #0070f0;
+  --ui-error: #f00000;
+  --ui-text: #0a2540;
+  --ui-text-highlighted: #0a2540;
+  --ui-text-toned: #607590;
+  --ui-text-muted: #607590;
+  --ui-text-dimmed: #607590;
+  --ui-bg: #fff;
+  --ui-bg-muted: #f7fafc;
+  --ui-bg-elevated: #fff;
+  --ui-border: rgb(10 37 64 / 10%);
+}
+
+html,
+body,
+#__nuxt {
+  min-height: 100%;
+}
+
+body {
+  background: var(--app-bg-muted);
+  color: var(--app-text);
+}
+
+@layer base {
+  button,
+  a[href],
+  label[for],
+  summary,
+  select,
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="file"]) {
+    cursor: pointer;
+  }
+
+  button,
+  [role="button"],
+  input:is([type="button"], [type="submit"], [type="reset"]) {
+    justify-content: center;
+    text-align: center;
+  }
+}
