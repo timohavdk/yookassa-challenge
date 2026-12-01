@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import nodemailer from 'nodemailer';
-import { ApiException } from '../common/api.exception';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import type { Mailer } from '../auth/application/ports';
+import { MailDeliveryFailed } from './mail-delivery-failed';
 
 export type MailMessage = {
   to: string;
@@ -9,23 +11,25 @@ export type MailMessage = {
 };
 
 @Injectable()
-export class MailService {
+export class MailService implements Mailer {
   private readonly mailbox = new Map<string, MailMessage>();
   private smtpUnreachable = false;
 
-  async send(to: string, subject: string, text: string): Promise<void> {
-    const printed = `[mail] to=${to} subject=${subject}\n${text}`;
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
-    if (!process.env.SMTP_HOST || this.smtpUnreachable) {
+  async send(message: MailMessage): Promise<void> {
+    const printed = `[mail] to=${message.to} subject=${message.subject}\n${message.text}`;
+
+    if (!this.config.smtp.host || this.smtpUnreachable) {
       console.log(printed);
     } else {
       try {
-        await this.deliver(to, subject, text);
+        await this.deliver(message);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        if (process.env.NODE_ENV === 'production') {
+        if (this.config.isProduction) {
           console.error(`[mail] ${detail}`);
-          throw new ApiException(502, 'mail_failed', 'Не удалось отправить письмо');
+          throw new MailDeliveryFailed();
         }
         this.smtpUnreachable = true;
         console.error(`[mail] SMTP недоступен (${detail}), письмо записано в лог`);
@@ -33,32 +37,27 @@ export class MailService {
       }
     }
 
-    if (
-      process.env.DEV_MAILBOX === '1' &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      this.mailbox.set(to.trim().toLowerCase(), { to, subject, text });
+    if (this.config.devMailbox) {
+      this.mailbox.set(message.to.trim().toLowerCase(), message);
     }
   }
 
-  private async deliver(to: string, subject: string, text: string): Promise<void> {
-    const port = Number(process.env.SMTP_PORT || 587);
+  private async deliver(message: MailMessage): Promise<void> {
+    const { smtp } = this.config;
     const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port,
-      secure: port === 465 || process.env.SMTP_SECURE === '1',
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
       socketTimeout: 20_000,
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-        : undefined,
+      auth: smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined,
     });
     await transporter.sendMail({
-      from: process.env.MAIL_FROM || 'noreply@localhost',
-      to,
-      subject,
-      text,
+      from: smtp.from,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
     });
   }
 

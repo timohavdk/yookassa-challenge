@@ -2,12 +2,11 @@
 @import "@nuxt/ui";
 
 @theme static {
-  --font-sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Segoe UI", "Helvetica Neue", arial, sans-serif;
   --color-brand-50: #f5faff;
   --color-brand-100: #e9f2fc;
   --color-brand-200: #bdd9f5;
   --color-brand-300: #92bbe7;
-  --color-brand-400: #3d94f5;
   --color-brand-500: #0070f0;
   --color-brand-600: #0066db;
   --color-brand-700: #0062d1;
@@ -19,10 +18,11 @@
 :root {
   --app-text: #0a2540;
   --app-text-muted: #607590;
-  --app-bg: #ffffff;
+  --app-bg: #fff;
   --app-bg-muted: #f7fafc;
   --app-error: #f00000;
-  --app-link: #0077ff;
+  --app-success: #009973;
+  --app-link: #07f;
   --app-primary: #0070f0;
   --ui-primary: #0070f0;
   --ui-error: #f00000;
@@ -31,10 +31,10 @@
   --ui-text-toned: #607590;
   --ui-text-muted: #607590;
   --ui-text-dimmed: #607590;
-  --ui-bg: #ffffff;
+  --ui-bg: #fff;
   --ui-bg-muted: #f7fafc;
-  --ui-bg-elevated: #ffffff;
-  --ui-border: rgba(10, 37, 64, 0.1);
+  --ui-bg-elevated: #fff;
+  --ui-border: rgb(10 37 64 / 10%);
 }
 
 html,

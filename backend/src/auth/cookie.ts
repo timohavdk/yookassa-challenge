@@ -1,21 +1,19 @@
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import type { Request } from 'express';
 
 export const SESSION_COOKIE = 'session';
 
-export function sessionTtlMs(): number {
-  const days = Number(process.env.SESSION_TTL_DAYS || 7);
-  if (!Number.isFinite(days) || days <= 0) {
-    return 7 * 24 * 60 * 60 * 1000;
-  }
-  return days * 24 * 60 * 60 * 1000;
-}
+type CookieConfig = {
+  sessionTtlMs: number;
+  sessionCookieSecure: boolean;
+};
 
-export function sessionCookieBase() {
+function sessionCookieBase(config: CookieConfig) {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure: config.sessionCookieSecure,
   };
 }
 
@@ -37,13 +35,13 @@ export function readSessionCookie(req: Request): string | undefined {
   return undefined;
 }
 
-export function setSessionCookie(res: Response, token: string) {
+export function setSessionCookie(res: Response, token: string, config: CookieConfig) {
   res.cookie(SESSION_COOKIE, token, {
-    ...sessionCookieBase(),
-    maxAge: sessionTtlMs(),
+    ...sessionCookieBase(config),
+    maxAge: config.sessionTtlMs,
   });
 }
 
-export function clearSessionCookie(res: Response) {
-  res.clearCookie(SESSION_COOKIE, sessionCookieBase());
+export function clearSessionCookie(res: Response, config: CookieConfig) {
+  res.clearCookie(SESSION_COOKIE, sessionCookieBase(config));
 }

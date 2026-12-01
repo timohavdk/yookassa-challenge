@@ -4,12 +4,14 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource, Repository } from 'typeorm';
 import { AppModule } from '../src/app.module';
-import { Business } from '../src/auth/entities/business.entity';
-import { EmailToken } from '../src/auth/entities/email-token.entity';
-import { Session } from '../src/auth/entities/session.entity';
-import { User } from '../src/auth/entities/user.entity';
+import { MAILER } from '../src/auth/application/ports';
+import { BusinessOrm as Business } from '../src/auth/infrastructure/persistence/business.orm-entity';
+import { EmailTokenOrm as EmailToken } from '../src/auth/infrastructure/persistence/email-token.orm-entity';
+import { SessionOrm as Session } from '../src/auth/infrastructure/persistence/session.orm-entity';
+import { UserOrm as User } from '../src/auth/infrastructure/persistence/user.orm-entity';
 import { configureApp } from '../src/configure-app';
 import { sha256 } from '../src/common/crypto.util';
+import { MailDeliveryFailed } from '../src/mail/mail-delivery-failed';
 
 const PASSWORD = 'secret12';
 
@@ -20,6 +22,8 @@ describe('access', () => {
   let businesses: Repository<Business>;
   let sessions: Repository<Session>;
   let tokens: Repository<EmailToken>;
+  let failApp: INestApplication;
+  let failServer: ReturnType<INestApplication['getHttpServer']>;
   let seq = 0;
 
   beforeAll(async () => {
@@ -34,10 +38,26 @@ describe('access', () => {
     businesses = app.get(getRepositoryToken(Business));
     sessions = app.get(getRepositoryToken(Session));
     tokens = app.get(getRepositoryToken(EmailToken));
+
+    const failRef = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(MAILER)
+      .useValue({
+        send: async () => {
+          throw new MailDeliveryFailed();
+        },
+      })
+      .compile();
+    failApp = failRef.createNestApplication({ logger: false });
+    configureApp(failApp);
+    await failApp.init();
+    failServer = failApp.getHttpServer();
   });
 
   afterAll(async () => {
-    await app.close();
+    if (failApp) await failApp.close();
+    if (app) await app.close();
   });
 
   beforeEach(async () => {
@@ -398,16 +418,18 @@ describe('access', () => {
     const weak = await request(server).post('/auth/password-reset/confirm').send({
       token,
       password: 'short',
-      passwordConfirmation: 'short',
     });
     expect(weak.status).toBe(422);
-    expect(weak.body.code).toBe('password_invalid');
+    expect(weak.body).toEqual({
+      code: 'password_invalid',
+      message:
+        'Пароль должен содержать минимум 8 символов, хотя бы одну букву и одну цифру',
+    });
     expect((await users.findOneByOrFail({ email })).emailVerified).toBe(false);
 
     const ok = await request(server).post('/auth/password-reset/confirm').send({
       token,
       password: 'newpass99',
-      passwordConfirmation: 'newpass99',
     });
     expect(ok.status).toBe(200);
     expect(ok.body).toEqual({ email, onboardingCompleted: false });
@@ -419,7 +441,6 @@ describe('access', () => {
     const used = await request(server).post('/auth/password-reset/confirm').send({
       token,
       password: 'newpass99',
-      passwordConfirmation: 'newpass99',
     });
     expect(used.status).toBe(410);
     expect(used.body).toEqual({
@@ -438,7 +459,6 @@ describe('access', () => {
     const expired = await request(server).post('/auth/password-reset/confirm').send({
       token: expiredToken,
       password: 'newpass99',
-      passwordConfirmation: 'newpass99',
     });
     expect(expired.status).toBe(410);
     expect(expired.body.code).toBe('token_invalid');
@@ -465,7 +485,6 @@ describe('access', () => {
     const confirm = await request(server).post('/auth/password-reset/confirm').send({
       token: resetToken,
       password: 'newpass99',
-      passwordConfirmation: 'newpass99',
     });
     const cookie3 = sessionCookie(confirm);
     const user = await users.findOneByOrFail({ email });
@@ -522,5 +541,30 @@ describe('access', () => {
     const again = await request(server).post('/auth/logout');
     expect(again.status).toBe(200);
     expect(again.body).toEqual({ ok: true });
+  });
+
+  it('does not keep the account when the confirmation email fails', async () => {
+    const email = nextEmail('mailfail');
+    const body = {
+      email,
+      password: PASSWORD,
+      passwordConfirmation: PASSWORD,
+    };
+    const failed = await request(failServer).post('/auth/register').send(body);
+    expect(failed.status).toBe(502);
+    expect(failed.body).toEqual({
+      code: 'mail_failed',
+      message: 'Не удалось отправить письмо',
+    });
+    expect(failed.headers['set-cookie']).toBeUndefined();
+    expect(await users.findOneBy({ email })).toBeNull();
+    expect(await businesses.count()).toBe(0);
+    expect(await tokens.count()).toBe(0);
+    expect(await sessions.count()).toBe(0);
+
+    const retry = await request(failServer).post('/auth/register').send(body);
+    expect(retry.status).toBe(502);
+    expect(retry.body.code).toBe('mail_failed');
+    expect(await users.findOneBy({ email })).toBeNull();
   });
 });

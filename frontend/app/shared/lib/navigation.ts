@@ -1,7 +1,6 @@
 import type { SessionUser } from '../api/types'
 
 export const RETURN_TO_KEY = 'returnTo'
-export const DRAFT_CHATS_KEY = 'drafts:/chats'
 
 function isSafeReturn(path: string) {
   return path.startsWith('/')
@@ -13,7 +12,8 @@ function isSafeReturn(path: string) {
 }
 
 export function rememberReturnTo(path: string) {
-  if (!import.meta.client || !isSafeReturn(path)) return
+  if (!import.meta.client || !isSafeReturn(path))
+    return
   localStorage.setItem(RETURN_TO_KEY, path)
 }
 
@@ -29,6 +29,7 @@ export function consumeAppPath(user: SessionUser) {
 }
 
 export function clearReturnTo() {
-  if (!import.meta.client) return
+  if (!import.meta.client)
+    return
   localStorage.removeItem(RETURN_TO_KEY)
 }

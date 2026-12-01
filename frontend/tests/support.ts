@@ -1,11 +1,20 @@
 import type { Page, Route } from '@playwright/test'
 
-export type ApiMock = {
+export interface OnboardingStepMock {
+  id: 'context' | 'bot' | 'yookassa'
+  done: boolean
+}
+
+export interface ApiMock {
   authorized: boolean
   onboardingCompleted: boolean
   loginStatus: number
   registerCalls: number
   resetEmails: string[]
+  resendEmails: string[]
+  verifyStatus: number
+  resetConfirmStatus: number
+  onboardingSteps: OnboardingStepMock[]
 }
 
 export function createApiMock(): ApiMock {
@@ -15,6 +24,14 @@ export function createApiMock(): ApiMock {
     loginStatus: 401,
     registerCalls: 0,
     resetEmails: [],
+    resendEmails: [],
+    verifyStatus: 410,
+    resetConfirmStatus: 410,
+    onboardingSteps: [
+      { id: 'context', done: false },
+      { id: 'bot', done: false },
+      { id: 'yookassa', done: false },
+    ],
   }
 }
 
@@ -80,7 +97,9 @@ export async function installApi(page: Page, mock: ApiMock) {
 
     if (method === 'POST' && path === '/auth/register') {
       mock.registerCalls += 1
-      await fulfill(route, 201, { email: String(body.email ?? 'owner@shop.ru') })
+      await fulfill(route, 201, {
+        email: String(body.email ?? 'owner@shop.ru'),
+      })
       return
     }
 
@@ -110,23 +129,35 @@ export async function installApi(page: Page, mock: ApiMock) {
     }
 
     if (method === 'POST' && path === '/auth/password-reset/confirm') {
+      if (mock.resetConfirmStatus === 200) {
+        mock.authorized = true
+        await fulfill(route, 200, { ok: true })
+        return
+      }
       await fulfill(route, 410, { code: 'token_invalid', message: 'expired' })
       return
     }
 
     if (method === 'POST' && path === '/auth/verify-email') {
+      if (mock.verifyStatus === 200) {
+        mock.authorized = true
+        await fulfill(route, 200, sessionUser(mock))
+        return
+      }
       await fulfill(route, 410, { code: 'token_invalid', message: 'expired' })
+      return
+    }
+
+    if (method === 'POST' && path === '/auth/verify-email/resend') {
+      mock.resendEmails.push(String(body.email ?? ''))
+      await fulfill(route, 200, { ok: true })
       return
     }
 
     if (method === 'GET' && path === '/onboarding/status') {
       await fulfill(route, 200, {
         completed: false,
-        steps: [
-          { id: 'context', done: false },
-          { id: 'bot', done: false },
-          { id: 'yookassa', done: false },
-        ],
+        steps: mock.onboardingSteps,
       })
       return
     }

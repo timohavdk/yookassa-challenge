@@ -120,3 +120,61 @@ test('черновик чата сохраняется после истечен
   await expect(page).toHaveURL(/\/chats$/)
   await expect(page.getByLabel('Черновик сообщения')).toHaveValue('Счёт за доставку')
 })
+
+test('онбординг показывает статус шагов', async ({ page }) => {
+  const mock = createApiMock()
+  mock.authorized = true
+  mock.onboardingCompleted = false
+  mock.onboardingSteps = [
+    { id: 'context', done: true },
+    { id: 'bot', done: false },
+    { id: 'yookassa', done: false },
+  ]
+  await installApi(page, mock)
+
+  await page.goto('/onboarding')
+  await expect(page.getByRole('heading', { name: 'Онбординг' })).toBeVisible()
+  await expect(page.getByText('Контекст бизнеса')).toBeVisible()
+  await expect(page.getByText('Чат-бот')).toBeVisible()
+  await expect(page.getByText('ЮKassa')).toBeVisible()
+  await expect(page.getByText('Готово')).toHaveCount(1)
+  await expect(page.getByText('Не сделано')).toHaveCount(2)
+})
+
+test('повторная отправка письма подтверждения', async ({ page }) => {
+  const mock = createApiMock()
+  await installApi(page, mock)
+
+  await page.goto('/auth/check-email?email=owner@shop.ru')
+  await page.getByRole('button', { name: 'Отправить ещё раз' }).click()
+
+  const success = page.getByRole('status')
+  await expect(success).toHaveText('Письмо отправлено')
+  await expect(success).toHaveCSS('color', 'rgb(0, 153, 115)')
+  expect(mock.resendEmails).toEqual(['owner@shop.ru'])
+})
+
+test('подтверждение почты открывает онбординг', async ({ page }) => {
+  const mock = createApiMock()
+  mock.verifyStatus = 200
+  await installApi(page, mock)
+
+  await page.goto('/auth/verify?token=good')
+  await expect(page).toHaveURL(/\/onboarding$/)
+  await expect(page.getByRole('heading', { name: 'Онбординг' })).toBeVisible()
+})
+
+test('новый пароль по ссылке открывает кабинет', async ({ page }) => {
+  const mock = createApiMock()
+  mock.resetConfirmStatus = 200
+  mock.onboardingCompleted = true
+  await installApi(page, mock)
+
+  await page.goto('/auth/reset?token=good')
+  await page.getByLabel('Пароль').fill('abcd1234')
+  await page.getByLabel('Подтверждение пароля').fill('abcd1234')
+  await page.getByRole('button', { name: 'Сохранить пароль' }).click()
+
+  await expect(page).toHaveURL(/\/chats$/)
+  await expect(page.getByText('owner@shop.ru')).toBeVisible()
+})

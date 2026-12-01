@@ -20,9 +20,9 @@
   width: 100%;
   max-width: 420px;
   background: var(--app-bg);
-  border: 1px solid rgba(10, 37, 64, 0.1);
+  border: 1px solid rgb(10 37 64 / 10%);
   border-radius: 12px;
   padding: 28px 24px;
-  box-shadow: 0 8px 24px rgba(10, 37, 64, 0.06);
+  box-shadow: 0 8px 24px rgb(10 37 64 / 6%);
 }
 </style>

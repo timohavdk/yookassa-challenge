@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-type RequestOptions = {
+interface RequestOptions {
   method?: string
   body?: unknown
 }
@@ -26,14 +26,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readErrorBody(payload: unknown): ApiErrorBody {
-  const record = isRecord(payload) ? payload : {}
+  const record = isRecord(payload)
+    ? payload
+    : {}
   const retryAfterSeconds = typeof record.retryAfterSeconds === 'number'
     ? record.retryAfterSeconds
     : undefined
 
   return {
-    code: typeof record.code === 'string' ? record.code : 'unknown',
-    message: typeof record.message === 'string' ? record.message : 'Ошибка запроса',
+    code: typeof record.code === 'string'
+      ? record.code
+      : 'unknown',
+    message: typeof record.message === 'string'
+      ? record.message
+      : 'Ошибка запроса',
     retryAfterSeconds,
   }
 }
@@ -46,9 +52,13 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
       credentials: 'include',
       headers: {
         Accept: 'application/json',
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body !== undefined
+          ? { 'Content-Type': 'application/json' }
+          : {}),
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body !== undefined
+        ? JSON.stringify(options.body)
+        : undefined,
     })
   }
   catch {

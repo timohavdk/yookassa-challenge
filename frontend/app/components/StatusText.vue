@@ -28,6 +28,6 @@ defineProps<{
 }
 
 .success {
-  color: var(--app-text);
+  color: var(--app-success);
 }
 </style>

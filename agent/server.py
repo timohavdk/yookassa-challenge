@@ -15,7 +15,7 @@ from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from agent.orchestrator import accept_client_text
+from agent.orchestrator import Orchestrator
 from agent.sessions import SessionStore
 
 DEFAULT_DEV_TOKEN = "dev-agent-token"
@@ -51,13 +51,18 @@ def canonical_uuid(value: str | None) -> str | None:
         return None
 
 
-def make_handler(store: SessionStore, token: str) -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    store: SessionStore,
+    token: str,
+    orchestrator: Orchestrator,
+) -> type[BaseHTTPRequestHandler]:
     class AgentHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def __init__(self, request, client_address, server) -> None:
             self.store = store
             self.service_token = token
+            self.orchestrator = orchestrator
             super().__init__(request, client_address, server)
 
         def log_message(self, fmt: str, *args) -> None:
@@ -163,8 +168,8 @@ def make_handler(store: SessionStore, token: str) -> type[BaseHTTPRequestHandler
             if body is None or not isinstance(body.get("text"), str):
                 self._send(400, {"code": "invalid_body"})
                 return
-            # Текст клиента не разбирается: ни смена бизнеса, ни вызов инструментов.
-            accept_client_text(session, body["text"], business_id)
+            # Сессия уже отобрана get_for_business. Текст клиента — недоверенные данные.
+            self.orchestrator.handle_client_text(session, body["text"])
             self._send(202, {"accepted": True})
 
         def _read_json(self) -> dict | None:
@@ -236,8 +241,13 @@ def create_server(
     port: int,
     token: str,
     store: SessionStore | None = None,
+    orchestrator: Orchestrator | None = None,
 ) -> ThreadingHTTPServer:
-    handler = make_handler(store or SessionStore(), token)
+    handler = make_handler(
+        store or SessionStore(),
+        token,
+        orchestrator or Orchestrator(),
+    )
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -247,8 +257,9 @@ def main() -> None:
     except ServiceConfigError as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(1) from exc
-    server = create_server("127.0.0.1", 8000, token)
-    print("agent service listening on http://127.0.0.1:8000", flush=True)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    server = create_server("127.0.0.1", port, token)
+    print(f"agent service listening on http://127.0.0.1:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

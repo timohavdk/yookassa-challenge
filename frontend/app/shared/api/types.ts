@@ -1,21 +1,21 @@
-export type SessionUser = {
+export interface SessionUser {
   email: string
   onboardingCompleted: boolean
 }
 
 export type OnboardingStepId = 'context' | 'bot' | 'yookassa'
 
-export type OnboardingStep = {
+export interface OnboardingStep {
   id: OnboardingStepId
   done: boolean
 }
 
-export type OnboardingStatus = {
+export interface OnboardingStatus {
   completed: boolean
   steps: OnboardingStep[]
 }
 
-export type ApiErrorBody = {
+export interface ApiErrorBody {
   code: string
   message: string
   retryAfterSeconds?: number

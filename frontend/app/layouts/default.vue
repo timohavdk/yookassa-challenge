@@ -25,7 +25,7 @@
   gap: 16px;
   padding: 16px 24px;
   background: var(--app-bg);
-  border-bottom: 1px solid rgba(10, 37, 64, 0.08);
+  border-bottom: 1px solid rgb(10 37 64 / 8%);
 }
 
 .brand {

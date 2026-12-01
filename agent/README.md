@@ -8,8 +8,12 @@
 
     python -m agent
 
-Если токен не задан, в разработке берётся `dev-agent-token`. При `ENV=production` без токена сервер не стартует (см. `.env.example`). `smolagents` и `litellm` в `requirements.txt` на этом срезе не нужны.
+Если токен не задан, в разработке берётся `dev-agent-token`. При `ENV=production` без токена сервер не стартует (см. `.env.example`). Модель — DeepSeek-V4 через litellm (`deepseek/deepseek-v4-pro`), ключ `DEEPSEEK_API_KEY`. Оркестрация — smolagents, контекст бизнеса — RAG.
 
 ## Тесты
 
     python -m unittest agent.tests.test_access -v
+
+Правило доступа к сессии бизнеса также покрыто Playwright из каталога `agent` (сервер теста на порту 8010):
+
+    npx playwright test

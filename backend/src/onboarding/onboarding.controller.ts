@@ -1,18 +1,16 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import { AuthedRequest, SessionGuard } from '../auth/session.guard';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../auth/domain/current-user';
+import { AuthUser } from '../auth/http/auth-user.decorator';
+import { SessionGuard } from '../auth/http/session.guard';
+import { GetOnboardingStatus } from './get-onboarding-status';
 
 @Controller('onboarding')
 export class OnboardingController {
+  constructor(private readonly getOnboardingStatus: GetOnboardingStatus) {}
+
   @Get('status')
   @UseGuards(SessionGuard)
-  status(@Req() req: AuthedRequest) {
-    return {
-      completed: req.user.onboardingCompleted,
-      steps: [
-        { id: 'context', done: false },
-        { id: 'bot', done: false },
-        { id: 'yookassa', done: false },
-      ],
-    };
+  status(@AuthUser() user: CurrentUser) {
+    return this.getOnboardingStatus.execute(user);
   }
 }

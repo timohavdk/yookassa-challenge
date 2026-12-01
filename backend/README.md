@@ -12,6 +12,6 @@ npm install
 npm run start:dev
 ```
 
-Сервис слушает http://localhost:3001. Пока `NODE_ENV` не `production`, схема создаётся при старте. Без `SMTP_HOST` письма печатаются в консоль; при `DEV_MAILBOX=1` последнее письмо отдаёт `GET /dev/mailbox?email=`.
+Сервис слушает http://localhost:3001. Схема применяется миграциями при старте, `synchronize` выключен. Откат последней миграции: `npm run migration:revert` — удаляет таблицы доступа вместе с данными; перед откатом базы с реальными аккаунтами снимите `pg_dump`. Не включайте `synchronize`, чтобы починить неудачную миграцию. Без `SMTP_HOST` письма печатаются в консоль; при `DEV_MAILBOX=1` и не production последнее письмо отдаёт `GET /dev/mailbox?email=`.
 
-Тесты требуют запущенный Postgres и базу `yookassa_test`. SQLite не используется. `npm test` поднимает `docker compose`, если сервер не отвечает, создаёт `yookassa_test` и перед каждым тестом очищает таблицы.
+`npm run test:unit` не трогает базу. `npm run test:e2e` требует Postgres и базу `yookassa_test`. SQLite не используется. `npm test` запускает оба набора. E2E поднимает `docker compose`, если сервер не отвечает, создаёт `yookassa_test` и перед каждым тестом очищает таблицы.

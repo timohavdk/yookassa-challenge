@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { createAuthValidationPipe } from './auth/http/auth-validation';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 
 export function configureApp(app: INestApplication) {
@@ -7,5 +8,6 @@ export function configureApp(app: INestApplication) {
     credentials: true,
   });
   app.useGlobalFilters(new ApiExceptionFilter());
+  app.useGlobalPipes(createAuthValidationPipe());
   return app;
 }

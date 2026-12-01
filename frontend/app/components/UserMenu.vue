@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import { ApiError } from '~/shared/api/client'
+import { useSessionStore } from '~/entities/session'
 import { logout } from '~/shared/api/auth'
+import { ApiError } from '~/shared/api/client'
 import { clearReturnTo } from '~/shared/lib/navigation'
-import { useSessionStore } from '~/stores/session'
 
 const session = useSessionStore()
 const queryClient = useQueryClient()
@@ -21,7 +21,9 @@ async function onLogout() {
     await navigateTo('/auth/login')
   }
   catch (error) {
-    errorMessage.value = error instanceof ApiError ? error.message : 'Не удалось выйти'
+    errorMessage.value = error instanceof ApiError
+      ? error.message
+      : 'Не удалось выйти'
   }
   finally {
     pending.value = false

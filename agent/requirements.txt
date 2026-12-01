@@ -1,2 +1,2 @@
-smolagents
-litellm
+smolagents==1.26.0
+litellm==1.111.1

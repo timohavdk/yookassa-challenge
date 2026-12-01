@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import { useLocalStorage } from '@vueuse/core'
-import { DRAFT_CHATS_KEY } from '~/shared/lib/navigation'
+import { useChatDraft } from '~/features/chats/model/draft'
 
 useHead({ title: 'Диалоги' })
 
-const draft = useLocalStorage(DRAFT_CHATS_KEY, '', {
-  writeDefaults: false,
-  serializer: {
-    read: value => value,
-    write: value => value,
-  },
-})
+const draft = useChatDraft()
 </script>
 
 <template>

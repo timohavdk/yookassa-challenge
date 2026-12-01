@@ -52,7 +52,8 @@ export function toFieldErrors(error: z.ZodError) {
   const errors: Record<string, string> = {}
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? '')
-    if (key && !errors[key]) errors[key] = issue.message
+    if (key && !errors[key])
+      errors[key] = issue.message
   }
   return errors
 }

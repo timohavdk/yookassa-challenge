@@ -1,5 +1,5 @@
-import { apiFetch } from './client'
 import type { SessionUser } from './types'
+import { apiFetch } from './client'
 
 export function registerAccount(body: {
   email: string
@@ -17,7 +17,7 @@ export function verifyEmail(body: { token: string }) {
   return apiFetch<SessionUser>('/auth/verify-email', { method: 'POST', body })
 }
 
-export function login(body: { email: string; password: string }) {
+export function login(body: { email: string, password: string }) {
   return apiFetch<SessionUser>('/auth/login', { method: 'POST', body })
 }
 

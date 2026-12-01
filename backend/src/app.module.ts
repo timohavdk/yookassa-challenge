@@ -1,25 +1,39 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { resolve } from 'path';
 import { AuthModule } from './auth/auth.module';
+import { AppConfigModule } from './config/app-config.module';
+import { appConfig } from './config/load-config';
+import { envSchema } from './config/env.schema';
 import { DevMailboxModule } from './dev/dev-mailbox.module';
+import { InitAuth1764547200000 } from './migrations/1764547200000-InitAuth';
 import { OnboardingModule } from './onboarding/onboarding.module';
-
-const devMailbox =
-  process.env.NODE_ENV !== 'production' && process.env.DEV_MAILBOX === '1';
 
 @Module({
   imports: [
-    TypeOrmModule.forRootAsync({
-      useFactory: () => ({
-        type: 'postgres' as const,
-        url: process.env.DATABASE_URL,
-        autoLoadEntities: true,
-        synchronize: process.env.NODE_ENV !== 'production',
-      }),
+    AppConfigModule,
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: resolve(process.cwd(), '.env'),
+      validationSchema: envSchema,
+      validationOptions: {
+        abortEarly: false,
+        allowUnknown: true,
+        convert: true,
+      },
+    }),
+    TypeOrmModule.forRoot({
+      type: 'postgres',
+      url: appConfig.databaseUrl,
+      autoLoadEntities: true,
+      synchronize: false,
+      migrations: [InitAuth1764547200000],
+      migrationsRun: true,
     }),
     AuthModule,
     OnboardingModule,
-    ...(devMailbox ? [DevMailboxModule] : []),
+    ...(appConfig.devMailbox ? [DevMailboxModule] : []),
   ],
 })
 export class AppModule {}
