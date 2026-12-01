@@ -1,0 +1,30 @@
+{
+  "name": "frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "lint": "eslint .",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.2.0",
+    "@pinia/nuxt": "^0.11.3",
+    "@tanstack/vue-query": "^5.92.0",
+    "@vueuse/core": "^14.1.0",
+    "@vueuse/nuxt": "^14.1.0",
+    "nuxt": "^4.2.0",
+    "pinia": "^3.0.4",
+    "tailwindcss": "^4.1.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "^1.15.2",
+    "@playwright/test": "^1.57.0",
+    "eslint": "^9.39.0",
+    "typescript": "^5.9.3"
+  }
+}

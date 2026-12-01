@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: yookassa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: yookassa
+    ports:
+      - "5432:5432"
+    volumes:
+      - yookassa_pg:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/02-test-db.sql
+
+volumes:
+  yookassa_pg:
