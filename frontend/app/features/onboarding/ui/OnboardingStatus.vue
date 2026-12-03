@@ -3,9 +3,24 @@ import { useQuery } from '@tanstack/vue-query'
 import { fetchOnboardingStatus } from '~/shared/api/onboarding'
 
 const steps = [
-  { id: 'context', label: 'Контекст агента', to: '/settings/agent', later: false },
-  { id: 'yookassa', label: 'Подключение ЮKassa', to: '/connect/yookassa', later: true },
-  { id: 'telegram', label: 'Подключение Telegram', to: '/connect/telegram', later: true },
+  {
+    id: 'context',
+    label: 'Контекст агента',
+    to: '/settings/agent',
+    later: false,
+  },
+  {
+    id: 'bot',
+    label: 'Чат-бот',
+    to: '/connect/telegram',
+    later: false,
+  },
+  {
+    id: 'yookassa',
+    label: 'Подключение ЮKassa',
+    to: '/connect/yookassa',
+    later: true,
+  },
 ] as const
 
 const { data, isPending, isError } = useQuery({
@@ -13,7 +28,9 @@ const { data, isPending, isError } = useQuery({
   queryFn: fetchOnboardingStatus,
 })
 
-const contextDone = computed(() => data.value?.steps.find(step => step.id === 'context')?.done)
+function stepDone(id: string) {
+  return data.value?.steps.find(step => step.id === id)?.done
+}
 </script>
 
 <template>
@@ -22,17 +39,18 @@ const contextDone = computed(() => data.value?.steps.find(step => step.id === 'c
       Онбординг
     </h1>
     <p :class="$style.lead">
-      Контекст агента заполняется в отдельном разделе. Подключение ЮKassa и Telegram появится позже.
+      Порядок настройки: контекст агента, чат-бот, ЮKassa. Шаг можно пропустить.
+      Без ЮKassa нельзя выставить счёт. Без бота нет диалогов. Без каталога агент не подставляет цены.
     </p>
     <nav aria-label="Шаги онбординга">
       <ul :class="$style.list">
         <li v-for="step in steps" :key="step.id" :class="$style.step">
           <span
-            v-if="step.id === 'context' && contextDone !== undefined"
-            :class="contextDone ? $style.done : $style.todo"
+            v-if="!step.later && stepDone(step.id) !== undefined"
+            :class="stepDone(step.id) ? $style.done : $style.todo"
             aria-hidden="true"
           >
-            {{ contextDone ? '✓' : '○' }}
+            {{ stepDone(step.id) ? '✓' : '○' }}
           </span>
           <NuxtLink :to="step.to" :class="$style.link">
             {{ step.label }}
@@ -40,8 +58,8 @@ const contextDone = computed(() => data.value?.steps.find(step => step.id === 'c
           <span v-if="step.later" :class="$style.later">Будет в дальнейшем</span>
           <span v-else-if="isPending" :class="$style.status">Загрузка…</span>
           <span v-else-if="isError" :class="$style.status">Не удалось загрузить</span>
-          <span v-else-if="contextDone !== undefined" :class="$style.status">
-            {{ contextDone ? 'Готово' : 'Не сделано' }}
+          <span v-else-if="stepDone(step.id) !== undefined" :class="$style.status">
+            {{ stepDone(step.id) ? 'Готово' : 'Не сделано' }}
           </span>
         </li>
       </ul>

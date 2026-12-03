@@ -62,7 +62,7 @@ describe('access', () => {
 
   beforeEach(async () => {
     await app.get(DataSource).query(
-      'TRUNCATE TABLE email_tokens, sessions, businesses, users RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE dialog_messages, telegram_updates, dialogs, telegram_bots, email_tokens, sessions, businesses, users RESTART IDENTITY CASCADE',
     );
   });
 

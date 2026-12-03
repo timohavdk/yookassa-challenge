@@ -139,13 +139,12 @@ test('онбординг показывает статус шагов', async ({
   const steps = page.getByRole('navigation', { name: 'Шаги онбординга' })
   await expect(steps.getByRole('link')).toHaveCount(3)
   await expect(steps.getByRole('link', { name: 'Контекст агента' })).toBeVisible()
+  await expect(steps.getByRole('link', { name: 'Чат-бот' })).toBeVisible()
   await expect(steps.getByRole('link', { name: 'Подключение ЮKassa' })).toBeVisible()
-  await expect(steps.getByRole('link', { name: 'Подключение Telegram' })).toBeVisible()
   await expect(steps.getByText('Готово')).toHaveCount(1)
-  await expect(steps.getByText('Не сделано')).toHaveCount(0)
-  await expect(steps.getByText('Будет в дальнейшем')).toHaveCount(2)
+  await expect(steps.getByText('Не сделано')).toHaveCount(1)
+  await expect(steps.getByText('Будет в дальнейшем')).toHaveCount(1)
   await expect(page.getByText('Контекст бизнеса')).toHaveCount(0)
-  await expect(page.getByText('Чат-бот')).toHaveCount(0)
 })
 
 test('повторная отправка письма подтверждения', async ({ page }) => {

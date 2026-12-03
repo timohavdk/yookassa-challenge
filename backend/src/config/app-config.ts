@@ -21,6 +21,9 @@ export interface AppConfig {
   smtp: SmtpConfig;
   agentUrl: string;
   agentServiceToken: string;
+  secretsKey: string;
+  telegramWebhookBaseUrl: string;
+  telegramApiBase: string;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

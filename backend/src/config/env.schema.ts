@@ -18,6 +18,9 @@ export const envSchema = Joi.object({
   MAIL_FROM: Joi.string().allow('').default(''),
   AGENT_URL: Joi.string().allow('').default(''),
   AGENT_SERVICE_TOKEN: Joi.string().allow('').default(''),
+  SECRETS_KEY: Joi.string().pattern(/^$|^[0-9a-fA-F]{64}$/).allow('').default(''),
+  TELEGRAM_WEBHOOK_BASE_URL: Joi.string().allow('').default(''),
+  TELEGRAM_API_BASE: Joi.string().allow('').default('https://api.telegram.org'),
 }).unknown(true);
 
 export type ValidatedEnv = {
@@ -35,7 +38,20 @@ export type ValidatedEnv = {
   MAIL_FROM: string;
   AGENT_URL: string;
   AGENT_SERVICE_TOKEN: string;
+  SECRETS_KEY: string;
+  TELEGRAM_WEBHOOK_BASE_URL: string;
+  TELEGRAM_API_BASE: string;
 };
+
+const DEV_SECRETS_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+function secretsKey(raw: string, nodeEnv: string): string {
+  if (raw) return raw.toLowerCase();
+  if (nodeEnv === 'production') {
+    throw new Error('SECRETS_KEY is required in production');
+  }
+  return DEV_SECRETS_KEY;
+}
 
 function sessionTtlMs(raw: string): number {
   const days = Number(raw);
@@ -61,6 +77,9 @@ export function toAppConfig(env: ValidatedEnv): AppConfig {
     bcryptRounds: nodeEnv === 'test' ? 4 : 10,
     agentUrl: (env.AGENT_URL || (nodeEnv === 'test' ? '' : 'http://127.0.0.1:8000')).replace(/\/$/, ''),
     agentServiceToken: env.AGENT_SERVICE_TOKEN || 'dev-agent-token',
+    secretsKey: secretsKey(env.SECRETS_KEY ?? '', nodeEnv),
+    telegramWebhookBaseUrl: (env.TELEGRAM_WEBHOOK_BASE_URL || '').replace(/\/$/, ''),
+    telegramApiBase: (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, ''),
     smtp: {
       host: env.SMTP_HOST || '',
       port: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 587,

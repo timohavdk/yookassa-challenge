@@ -26,7 +26,7 @@ function groupCurrent(item: AppNavGroup) {
               <span>{{ item.label }}</span>
             </NuxtLink>
             <template v-else>
-              <p :class="[$style.parent, groupCurrent(item) && $style.parentCurrent]">
+              <p :class="[$style.parent, groupCurrent(item) && $style['parent-current']]">
                 {{ item.label }}
               </p>
               <ul :class="$style.sublist">
@@ -107,7 +107,7 @@ function groupCurrent(item: AppNavGroup) {
   color: var(--app-text);
 }
 
-.parentCurrent {
+.parent-current {
   color: #0070f0;
 }
 

@@ -20,4 +20,5 @@ export interface ApiErrorBody {
   message: string
   retryAfterSeconds?: number
   templateUrl?: string
+  instructionUrl?: string
 }
