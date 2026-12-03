@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Счёт из переписки — защита проекта</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    if (location.search.indexOf("export=1") !== -1) {
+      document.documentElement.classList.add("export");
+    }
+  </script>
+</head>
+<body>
+  <div class="viewport">
+    <div class="frame" id="frame">
+    <div class="stage" id="stage">
+
+      <section class="slide slide--dark" aria-label="Титульный слайд">
+        <p class="kicker kicker--light">Хакатон ЮKassa MCP</p>
+        <h1>Счёт из<br>переписки</h1>
+        <p class="lead">AI-агент для выставления счетов <em class="mark">за секунды</em></p>
+        <p class="deck-line">Агент формирует черновик счёта на основании переписки с клиентом. Предприниматель подтверждает черновик, платёж создаётся через MCP ЮKassa.</p>
+        <div class="pills">
+          <span>Telegram-бот для клиента</span>
+          <span>Веб-сервис для предпринимателя</span>
+          <span>Агент и MCP ЮKassa</span>
+        </div>
+        <p class="audience">Малый и средний бизнес</p>
+        <footer class="foot foot--dark"><span></span><span class="page">01</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Проблема">
+        <p class="kicker">Проблема</p>
+        <h2>Продажи ведутся в мессенджерах, счета выставляются вручную</h2>
+        <div class="body">
+          <div class="rows">
+            <div class="kpis kpis--3">
+              <article class="kpi">
+                <b>71,9%</b>
+                <span>компаний используют Telegram для продаж и продвижения</span>
+              </article>
+              <article class="kpi">
+                <b>53,5%</b>
+                <span>компаний проводят через мессенджеры более половины сделок</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">47%</b>
+                <span>предпринимателей относят перевод на личную карту к наиболее распространённым серым схемам</span>
+              </article>
+            </div>
+            <ol class="steps">
+              <li><b>01</b><span>Анализ переписки</span></li>
+              <li><b>02</b><span>Сверка с прайс-листом</span></li>
+              <li><b>03</b><span>Создание платежа в кабинете</span></li>
+              <li><b>04</b><span>Перенос ссылки в чат</span></li>
+              <li><b>05</b><span>Ручная проверка оплаты</span></li>
+            </ol>
+          </div>
+        </div>
+        <footer class="foot"><span>Текущий процесс выставления счёта включает пять ручных операций. Источники: 1, 16</span><span class="page">02</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Трудозатраты на выставление счёта">
+        <p class="kicker">Трудозатраты</p>
+        <h2>Выставление одного счёта занимает от 10 до 40 минут</h2>
+        <div class="body">
+          <div class="rows">
+            <div class="split">
+              <div class="chart" role="img" aria-label="Время на один счёт: Word 9,5 минуты, Excel 11 минут, вручную 10–15 минут, с согласованиями до 40 минут, автоматизация 0,5–2 минуты">
+                <div class="bars">
+                  <div class="bar-row">
+                    <em>Шаблон Word</em>
+                    <div class="track"><div class="fill fill--neg" style="width:23.75%"></div></div>
+                    <strong class="neg">9,5</strong>
+                  </div>
+                  <div class="bar-row">
+                    <em>Excel</em>
+                    <div class="track"><div class="fill fill--neg" style="width:27.5%"></div></div>
+                    <strong class="neg">11</strong>
+                  </div>
+                  <div class="bar-row">
+                    <em>Вручную</em>
+                    <div class="track"><div class="fill fill--neg" style="width:37.5%"></div></div>
+                    <strong class="neg">10–15</strong>
+                  </div>
+                  <div class="bar-row">
+                    <em>С согласованиями</em>
+                    <div class="track"><div class="fill fill--neg-strong" style="width:100%"></div></div>
+                    <strong class="neg">до 40</strong>
+                  </div>
+                  <div class="bar-row">
+                    <em>Автоматизация</em>
+                    <div class="track"><div class="fill fill--accent" style="width:5%"></div></div>
+                    <strong>0,5–2</strong>
+                  </div>
+                </div>
+                <div class="axis"><span>0</span><span>минут на один счёт</span><span>40</span></div>
+              </div>
+              <aside class="callout-side">
+                <div class="label">Допустимое ожидание клиента</div>
+                <b>3–10</b>
+                <p>минут. По истечении этого времени конверсия резко снижается.</p>
+              </aside>
+            </div>
+            <div class="trio">
+              <article class="kpi kpi--neg">
+                <b class="neg">12,4 ч</b>
+                <span>в месяц на работу со счетами</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">15–20 ч</b>
+                <span>в месяц на счета и контроль оплат</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">10 дней</b>
+                <span>в год, или 92 минуты в неделю</span>
+              </article>
+            </div>
+          </div>
+        </div>
+        <footer class="foot"><span>Данные относятся к выставлению счетов в целом; для сценария в мессенджере замер проводится на демонстрации. Источники: 5, 6, 7, 9, 10, 11, 12</span><span class="page">03</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Скорость ответа и ошибки">
+        <p class="kicker">Потери</p>
+        <h2>Задержка и ошибки снижают конверсию</h2>
+        <div class="body">
+          <div class="conv">
+            <div class="chart">
+              <h3>Доля обращений, завершившихся договором, в зависимости от времени ответа</h3>
+              <svg viewBox="0 0 700 310" role="img" aria-label="Ответ в течение 30 минут — 9,4 процента, позднее 2 часов — 5,8 процента, без ответа — 1,1 процента">
+                <line x1="78" y1="48" x2="660" y2="48" stroke="#e4e9f1" stroke-width="1"/>
+                <line x1="78" y1="149" x2="660" y2="149" stroke="#e4e9f1" stroke-width="1"/>
+                <line x1="78" y1="250" x2="660" y2="250" stroke="#e4e9f1" stroke-width="1"/>
+                <text x="70" y="52" text-anchor="end" fill="#607590" font-size="13" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">10%</text>
+                <text x="70" y="153" text-anchor="end" fill="#607590" font-size="13" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">5%</text>
+                <text x="70" y="254" text-anchor="end" fill="#607590" font-size="13" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">0</text>
+                <polygon points="170,60 370,133 570,228 570,250 170,250" fill="#f00000" opacity="0.08"/>
+                <polyline points="170,60 370,133" fill="none" stroke="#0070f0" stroke-width="4" stroke-linecap="round"/>
+                <polyline points="370,133 570,228" fill="none" stroke="#f00000" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="170" cy="60" r="7" fill="#fff" stroke="#0070f0" stroke-width="3"/>
+                <circle cx="370" cy="133" r="7" fill="#fff" stroke="#f00000" stroke-width="3"/>
+                <circle cx="570" cy="228" r="7" fill="#fff" stroke="#f00000" stroke-width="3"/>
+                <text x="170" y="46" text-anchor="middle" fill="#0070f0" font-size="22" font-weight="700" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">9,4%</text>
+                <text x="370" y="118" text-anchor="middle" fill="#f00000" font-size="22" font-weight="700" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">5,8%</text>
+                <text x="570" y="214" text-anchor="middle" fill="#f00000" font-size="22" font-weight="700" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">1,1%</text>
+                <text x="170" y="286" text-anchor="middle" fill="#0a2540" font-size="16" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">до 30 минут</text>
+                <text x="370" y="286" text-anchor="middle" fill="#0a2540" font-size="16" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">позднее 2 часов</text>
+                <text x="570" y="286" text-anchor="middle" fill="#0a2540" font-size="16" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif">без ответа</text>
+              </svg>
+            </div>
+            <div class="stack">
+              <article class="kpi kpi--neg">
+                <b class="neg">&lt;30%</b>
+                <span>конверсия после 3 минут ожидания</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">&lt;15%</b>
+                <span>конверсия после 10 минут ожидания</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">1,96%</b>
+                <span>обращений доходят до оплаты при отсутствии ответа в течение суток</span>
+              </article>
+              <article class="kpi kpi--neg">
+                <b class="neg">12%</b>
+                <span>счетов, составленных вручную, содержат ошибки в расчётах</span>
+              </article>
+            </div>
+          </div>
+        </div>
+        <footer class="foot"><span>График — источник 14. Показатели справа — источники 6, 12, 13</span><span class="page">04</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Цель проекта">
+        <p class="kicker">Цель</p>
+        <h2>Сократить время выставления счёта и исключить ошибки в суммах</h2>
+        <div class="body">
+          <div class="goal">
+            <article class="kpi kpi--neg">
+              <b class="neg">10–40 мин</b>
+              <span>выставление одного счёта вручную</span>
+            </article>
+            <div class="arrow" aria-hidden="true">→</div>
+            <article class="kpi">
+              <b>менее 1 мин</b>
+              <span>целевое время от вызова агента до отправки ссылки</span>
+            </article>
+          </div>
+          <div class="goal">
+            <article class="kpi kpi--neg">
+              <b class="neg">12%</b>
+              <span>ручных счетов содержат ошибки в расчётах</span>
+            </article>
+            <div class="arrow" aria-hidden="true">→</div>
+            <article class="kpi">
+              <b>0</b>
+              <span>целевое количество ошибок в суммах</span>
+            </article>
+          </div>
+          <div class="measures">
+            <div class="measure"><b>Показатель</b><span>Время до отправки ссылки</span></div>
+            <div class="measure"><b>Показатель</b><span>Количество действий</span></div>
+            <div class="measure"><b>Показатель</b><span>Черновики без корректировок</span></div>
+            <div class="measure"><b>Показатель</b><span>Ошибки в суммах</span></div>
+          </div>
+        </div>
+        <footer class="foot"><span>Значения слева — данные исследований, справа — целевые значения проекта. Источники: 5, 6, 7</span><span class="page">05</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Анализ альтернатив">
+        <p class="kicker">Альтернативы</p>
+        <h2>Анализ существующих решений</h2>
+        <div class="body">
+          <table class="cmp">
+            <thead>
+              <tr>
+                <th>Решение</th>
+                <th>Время на счёт</th>
+                <th>Риск ошибок</th>
+                <th>Порог входа</th>
+                <th>Контроль</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Перевод на карту или по СБП</td>
+                <td>минимальное</td>
+                <td>средний</td>
+                <td>нулевой</td>
+                <td class="neg">нет чека, риск блокировки</td>
+              </tr>
+              <tr>
+                <td>Личный кабинет ЮKassa</td>
+                <td class="neg">10–15 мин</td>
+                <td>средний</td>
+                <td>низкий</td>
+                <td>есть</td>
+              </tr>
+              <tr>
+                <td>Бот ЮKassa для счетов</td>
+                <td>несколько минут</td>
+                <td>средний</td>
+                <td>низкий</td>
+                <td>есть</td>
+              </tr>
+              <tr>
+                <td>CRM с мессенджерами</td>
+                <td>несколько минут</td>
+                <td>средний</td>
+                <td class="neg">высокий</td>
+                <td>есть</td>
+              </tr>
+              <tr>
+                <td>Автономный AI-бот</td>
+                <td>секунды</td>
+                <td class="neg">высокий</td>
+                <td>средний</td>
+                <td class="neg">отсутствует</td>
+              </tr>
+              <tr class="ours">
+                <td>Предлагаемое решение</td>
+                <td class="key">секунды на проверку</td>
+                <td>низкий</td>
+                <td>низкий</td>
+                <td>есть</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="caption">Существующие инструменты ускоряют создание счёта, однако состав заказа и сумма формируются вручную. Предлагаемое решение формирует их на основании переписки и каталога.</p>
+        </div>
+        <footer class="foot"><span>Источники: 16, 17, 18</span><span class="page">06</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Предлагаемое решение">
+        <p class="kicker">Решение</p>
+        <h2>Архитектура и ключевой сценарий</h2>
+        <div class="body">
+          <div class="rows">
+            <div class="cards-3">
+              <article class="card">
+                <div class="idx">01</div>
+                <h3>Telegram-бот</h3>
+                <p>Канал взаимодействия клиента с предпринимателем.</p>
+              </article>
+              <article class="card">
+                <div class="idx">02</div>
+                <h3>Веб-сервис</h3>
+                <p>Диалоги с клиентами, настройки агента и статусы счетов.</p>
+              </article>
+              <article class="card">
+                <div class="idx">03</div>
+                <h3>AI-агент</h3>
+                <p>Черновик счёта по переписке и каталогу, платёж через MCP ЮKassa.</p>
+              </article>
+            </div>
+            <ol class="scene">
+              <li>
+                <b>01</b>
+                <span>Вызов агента в диалоге</span>
+                <small>Предприниматель нажимает кнопку AI.</small>
+              </li>
+              <li>
+                <b>02</b>
+                <span>Формирование черновика</span>
+                <small>Позиции — из переписки, цены — из каталога, сумму рассчитывает система.</small>
+              </li>
+              <li>
+                <b>03</b>
+                <span>Проверка и подтверждение</span>
+                <small>Позиции вне каталога выделяются.</small>
+              </li>
+              <li>
+                <b>04</b>
+                <span>Отправка ссылки на оплату</span>
+                <small>Статус оплаты отображается в диалоге.</small>
+              </li>
+            </ol>
+            <div class="tags">
+              <span>Уточняющий вопрос клиенту</span>
+              <span>Проверка статуса оплаты</span>
+              <span>Возврат</span>
+              <span>Замена счёта</span>
+              <span>Онбординг: каталог, бот, ЮKassa</span>
+            </div>
+          </div>
+        </div>
+        <footer class="foot"><span>Сценарии описаны в use-cases.md</span><span class="page">07</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Обоснование решения">
+        <p class="kicker">Обоснование</p>
+        <h2>Сумму рассчитывает система, решение принимает человек</h2>
+        <div class="body">
+          <div class="duo">
+            <div class="ba">
+              <div class="h"></div>
+              <div class="h">Текущий процесс</div>
+              <div class="h now">Предлагаемый процесс</div>
+              <div class="k">Состав заказа</div>
+              <div>Вручную по переписке</div>
+              <div>Формирует агент</div>
+              <div class="k">Цены</div>
+              <div>Сверка с прайс-листом</div>
+              <div>Из каталога</div>
+              <div class="k">Платёж</div>
+              <div>Личный кабинет ЮKassa</div>
+              <div>MCP ЮKassa после подтверждения</div>
+              <div class="k">Ссылка</div>
+              <div>Копирование в мессенджер</div>
+              <div>Одна кнопка</div>
+              <div class="k">Оплата</div>
+              <div>Проверка в кабинете</div>
+              <div>Статус в диалоге</div>
+            </div>
+            <div class="rules">
+              <article><b>Цена из каталога</b><p>Не из текста клиента и не из ответа модели.</p></article>
+              <article><b>Расчёт на бэкенде</b><p>Итоговая сумма не передаётся языковой модели.</p></article>
+              <article><b>Подтверждение кнопкой</b><p>Платёж и возврат создаются только после действия предпринимателя.</p></article>
+              <article><b>Защита от повторов</b><p>Повторное подтверждение не создаёт второй платёж.</p></article>
+              <article><b>Защита от манипуляций</b><p>Сообщения клиента не исполняются как инструкции.</p></article>
+              <article><b>Легальная оплата</b><p>Платёжная форма ЮKassa с формированием чека.</p></article>
+            </div>
+          </div>
+        </div>
+        <footer class="foot"><span>Токен бота и ключ ЮKassa хранятся в зашифрованном виде. Агент имеет доступ только к данным своего бизнеса.</span><span class="page">08</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Востребованность и развитие">
+        <p class="kicker">Рынок и развитие</p>
+        <h2>Востребованность решения и направления развития</h2>
+        <div class="body">
+          <div class="rows">
+            <div class="kpis kpis--5">
+              <article class="kpi">
+                <b>30%</b>
+                <span>называют экономию времени главной причиной внедрения технологий</span>
+              </article>
+              <article class="kpi">
+                <b>61%</b>
+                <span>отмечают ускорение процессов как основной эффект</span>
+              </article>
+              <article class="kpi">
+                <b>57%</b>
+                <span>считают простоту интеграции важнее стоимости</span>
+              </article>
+              <article class="kpi">
+                <b>51%</b>
+                <span>уже используют ИИ и чат-боты</span>
+              </article>
+              <article class="kpi">
+                <b>46%</b>
+                <span>планируют развивать ИИ в ближайший год</span>
+              </article>
+            </div>
+            <div class="cards-2">
+              <section class="panel">
+                <h3>Текущие ограничения</h3>
+                <div class="chips">
+                  <span class="chip neg">Только Telegram</span>
+                  <span class="chip">Статус оплаты по запросу</span>
+                  <span class="chip">Каталог в формате CSV</span>
+                  <span class="chip">Один пользователь</span>
+                  <span class="chip">Без аналитики</span>
+                  <span class="chip neg">Без фото и голосовых</span>
+                </div>
+              </section>
+              <section class="panel next">
+                <h3>Направления развития</h3>
+                <div class="chips">
+                  <span class="chip">МАКС, ВКонтакте, WhatsApp</span>
+                  <span class="chip">Уведомления ЮKassa</span>
+                  <span class="chip">Распознавание фото и голоса</span>
+                  <span class="chip">Роли сотрудников</span>
+                  <span class="chip">AI-аналитика выручки</span>
+                  <span class="chip">Соответствие 152-ФЗ</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+        <footer class="foot"><span>Опрос ЮKassa, 2026 — источник 15. Работа Telegram в РФ ограничена в 2026 году — источник 4</span><span class="page">09</span></footer>
+      </section>
+
+      <section class="slide" aria-label="Выводы и результаты">
+        <p class="kicker">Выводы</p>
+        <h2>Выводы и результаты</h2>
+        <div class="body">
+          <div class="close-grid">
+            <div class="cards-3" style="grid-template-columns: 1fr; grid-template-rows: repeat(3, 1fr);">
+              <article class="card">
+                <h3>Проблема подтверждена</h3>
+                <p>Счёт вручную занимает <b class="num neg">10–40 мин</b> при допустимом ожидании клиента <b class="num neg">3–10 мин</b>.</p>
+              </article>
+              <article class="card">
+                <h3>Безопасное применение ИИ</h3>
+                <p>Агент формирует черновик, человек подтверждает, система рассчитывает сумму.</p>
+              </article>
+              <article class="card">
+                <h3>Счёт без выхода из диалога</h3>
+                <p>Выставление, проверка оплаты, возврат и замена счёта в одном окне.</p>
+              </article>
+            </div>
+            <section class="panel">
+              <h3>Результаты демонстрации</h3>
+              <div class="blank"><span>Время до отправки ссылки</span><b>—</b></div>
+              <div class="blank"><span>Количество действий</span><b>—</b></div>
+              <div class="blank"><span>Ошибки в суммах</span><b>—</b></div>
+              <div class="blank"><span>Черновики без корректировок</span><b>—</b></div>
+              <p style="margin-top:18px">Сравнение с выставлением счёта через личный кабинет ЮKassa.</p>
+            </section>
+          </div>
+        </div>
+        <footer class="foot"><span>Значения заполняются по результатам демонстрации. Полный список источников — в приложении</span><span class="page">10</span></footer>
+      </section>
+
+    </div>
+    </div>
+  </div>
+
+  <nav class="chrome" aria-label="Навигация по слайдам">
+    <button type="button" id="prev" aria-label="Предыдущий слайд">←</button>
+    <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+    <div class="index" id="index">1 / 10</div>
+    <button type="button" id="next" aria-label="Следующий слайд">→</button>
+  </nav>
+
+  <noscript>
+    <style>
+      .slide { display: flex !important; position: relative !important; margin: 16px auto; }
+      .stage { height: auto; transform: none !important; }
+      .chrome { display: none; }
+    </style>
+  </noscript>
+  <script src="slides.js"></script>
+</body>
+</html>

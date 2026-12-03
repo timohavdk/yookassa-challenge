@@ -19,6 +19,8 @@ export interface AppConfig {
   devMailbox: boolean;
   bcryptRounds: number;
   smtp: SmtpConfig;
+  agentUrl: string;
+  agentServiceToken: string;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

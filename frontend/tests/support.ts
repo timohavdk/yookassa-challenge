@@ -5,6 +5,16 @@ export interface OnboardingStepMock {
   done: boolean
 }
 
+export interface PreviewRowMock {
+  line: number
+  name: string
+  description: string
+  type: string
+  price: string
+  vatRate: string
+  errors: string[]
+}
+
 export interface ApiMock {
   authorized: boolean
   onboardingCompleted: boolean
@@ -15,6 +25,14 @@ export interface ApiMock {
   verifyStatus: number
   resetConfirmStatus: number
   onboardingSteps: OnboardingStepMock[]
+  contextStatus: 'empty' | 'indexing' | 'ready'
+  previewStatus: number
+  previewRows: PreviewRowMock[]
+  previewCalls: number
+  saveCalls: number
+  lastSave: Record<string, unknown> | null
+  sseCalls: number
+  sseGate: Promise<void>
 }
 
 export function createApiMock(): ApiMock {
@@ -32,6 +50,14 @@ export function createApiMock(): ApiMock {
       { id: 'bot', done: false },
       { id: 'yookassa', done: false },
     ],
+    contextStatus: 'empty',
+    previewStatus: 200,
+    previewRows: [],
+    previewCalls: 0,
+    saveCalls: 0,
+    lastSave: null,
+    sseCalls: 0,
+    sseGate: Promise.resolve(),
   }
 }
 
@@ -66,7 +92,7 @@ export async function installApi(page: Page, mock: ApiMock) {
         headers: {
           'access-control-allow-origin': origin,
           'access-control-allow-credentials': 'true',
-          'access-control-allow-methods': 'GET,POST,OPTIONS',
+          'access-control-allow-methods': 'GET,POST,PUT,OPTIONS',
           'access-control-allow-headers': 'content-type,accept',
         },
       })
@@ -151,6 +177,65 @@ export async function installApi(page: Page, mock: ApiMock) {
     if (method === 'POST' && path === '/auth/verify-email/resend') {
       mock.resendEmails.push(String(body.email ?? ''))
       await fulfill(route, 200, { ok: true })
+      return
+    }
+
+    if (method === 'GET' && path === '/business/context/events') {
+      mock.sseCalls += 1
+      await mock.sseGate
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache',
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+        },
+        body: `event: context-ready\ndata: ${JSON.stringify({ status: 'ready', version: 1 })}\n\n`,
+      })
+      return
+    }
+
+    if (method === 'GET' && path === '/business/context') {
+      const saved = mock.lastSave
+      await fulfill(route, 200, {
+        status: mock.contextStatus,
+        version: saved ? 1 : null,
+        readyVersion: mock.contextStatus === 'ready'
+          ? 1
+          : null,
+        name: typeof saved?.name === 'string'
+          ? saved.name
+          : '',
+        description: typeof saved?.description === 'string'
+          ? saved.description
+          : '',
+        catalog: Array.isArray(saved?.catalog)
+          ? saved.catalog
+          : [],
+      })
+      return
+    }
+
+    if (method === 'PUT' && path === '/business/context') {
+      mock.saveCalls += 1
+      mock.lastSave = body
+      mock.contextStatus = 'indexing'
+      await fulfill(route, 202, { status: 'indexing', version: mock.saveCalls })
+      return
+    }
+
+    if (method === 'POST' && path === '/catalog/import/preview') {
+      mock.previewCalls += 1
+      if (mock.previewStatus === 422) {
+        await fulfill(route, 422, {
+          code: 'file_unrecognized',
+          message: 'Файл не распознан',
+          templateUrl: '/catalog/import/template',
+        })
+        return
+      }
+      await fulfill(route, 200, { rows: mock.previewRows })
       return
     }
 

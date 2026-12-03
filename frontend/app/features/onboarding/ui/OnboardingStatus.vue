@@ -1,24 +1,19 @@
 <script setup lang="ts">
-import type { OnboardingStepId } from '~/shared/api/types'
 import { useQuery } from '@tanstack/vue-query'
 import { fetchOnboardingStatus } from '~/shared/api/onboarding'
 
-const stepLabels: Record<OnboardingStepId, string> = {
-  context: 'Контекст бизнеса',
-  bot: 'Чат-бот',
-  yookassa: 'ЮKassa',
-}
+const steps = [
+  { id: 'context', label: 'Контекст агента', to: '/settings/agent', later: false },
+  { id: 'yookassa', label: 'Подключение ЮKassa', to: '/connect/yookassa', later: true },
+  { id: 'telegram', label: 'Подключение Telegram', to: '/connect/telegram', later: true },
+] as const
 
 const { data, isPending, isError } = useQuery({
   queryKey: ['onboarding-status'],
   queryFn: fetchOnboardingStatus,
 })
 
-function label(id: string) {
-  if (id === 'context' || id === 'bot' || id === 'yookassa')
-    return stepLabels[id]
-  return id
-}
+const contextDone = computed(() => data.value?.steps.find(step => step.id === 'context')?.done)
 </script>
 
 <template>
@@ -27,23 +22,30 @@ function label(id: string) {
       Онбординг
     </h1>
     <p :class="$style.lead">
-      Чек-лист готовности. Настройка шагов появится отдельно.
+      Контекст агента заполняется в отдельном разделе. Подключение ЮKassa и Telegram появится позже.
     </p>
-    <p v-if="isPending" :class="$style.note">
-      Загрузка…
-    </p>
-    <p v-else-if="isError" :class="$style.error">
-      Не удалось загрузить шаги
-    </p>
-    <ul v-else :class="$style.list">
-      <li v-for="step in data?.steps ?? []" :key="step.id" :class="$style.step">
-        <span :class="step.done ? $style.done : $style.todo" aria-hidden="true">
-          {{ step.done ? '✓' : '○' }}
-        </span>
-        <span>{{ label(step.id) }}</span>
-        <span :class="$style.status">{{ step.done ? 'Готово' : 'Не сделано' }}</span>
-      </li>
-    </ul>
+    <nav aria-label="Шаги онбординга">
+      <ul :class="$style.list">
+        <li v-for="step in steps" :key="step.id" :class="$style.step">
+          <span
+            v-if="step.id === 'context' && contextDone !== undefined"
+            :class="contextDone ? $style.done : $style.todo"
+            aria-hidden="true"
+          >
+            {{ contextDone ? '✓' : '○' }}
+          </span>
+          <NuxtLink :to="step.to" :class="$style.link">
+            {{ step.label }}
+          </NuxtLink>
+          <span v-if="step.later" :class="$style.later">Будет в дальнейшем</span>
+          <span v-else-if="isPending" :class="$style.status">Загрузка…</span>
+          <span v-else-if="isError" :class="$style.status">Не удалось загрузить</span>
+          <span v-else-if="contextDone !== undefined" :class="$style.status">
+            {{ contextDone ? 'Готово' : 'Не сделано' }}
+          </span>
+        </li>
+      </ul>
+    </nav>
   </section>
 </template>
 
@@ -54,34 +56,37 @@ function label(id: string) {
   color: var(--app-text);
 }
 
-.lead,
-.note {
+.lead {
   margin: 0 0 20px;
   color: var(--app-text-muted);
 }
 
-.error {
-  margin: 0;
-  color: var(--app-error);
-}
-
 .list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .step {
   display: flex;
-  align-items: center;
   gap: 10px;
+  align-items: center;
   padding: 14px 16px;
   background: var(--app-bg);
   border: 1px solid rgb(10 37 64 / 10%);
   border-radius: 10px;
+}
+
+.link {
+  color: var(--app-link);
+  text-underline-offset: 2px;
+}
+
+.link:hover {
+  text-decoration: underline;
 }
 
 .done {
@@ -92,9 +97,17 @@ function label(id: string) {
   color: var(--app-text-muted);
 }
 
+.later,
 .status {
   margin-left: auto;
-  color: var(--app-text-muted);
   font-size: 14px;
+}
+
+.later {
+  color: #ff9500;
+}
+
+.status {
+  color: var(--app-text-muted);
 }
 </style>

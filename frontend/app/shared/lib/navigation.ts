@@ -33,3 +33,33 @@ export function clearReturnTo() {
     return
   localStorage.removeItem(RETURN_TO_KEY)
 }
+
+export interface AppNavLink {
+  label: string
+  to: string
+  later?: boolean
+}
+
+export interface AppNavGroup {
+  label: string
+  children: AppNavLink[]
+}
+
+export type AppNavEntry = AppNavLink | AppNavGroup
+
+export function isNavGroup(item: AppNavEntry): item is AppNavGroup {
+  return 'children' in item
+}
+
+export const appNav: AppNavEntry[] = [
+  { label: 'Главная страница', to: '/onboarding' },
+  { label: 'Чаты', to: '/chats' },
+  {
+    label: 'Настройки',
+    children: [
+      { label: 'Контекст агента', to: '/settings/agent' },
+      { label: 'ЮKassa', to: '/connect/yookassa', later: true },
+      { label: 'Telegram', to: '/connect/telegram', later: true },
+    ],
+  },
+]

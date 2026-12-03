@@ -98,7 +98,7 @@ test('недействительная ссылка подтверждения �
   await expect(page).toHaveURL(/\/auth\/forgot$/)
 })
 
-test('черновик чата сохраняется после истечения сессии', async ({ page }) => {
+test('после истечения сессии вход возвращает в чаты', async ({ page }) => {
   const mock = createApiMock()
   mock.authorized = true
   mock.onboardingCompleted = false
@@ -106,8 +106,8 @@ test('черновик чата сохраняется после истечен
   await installApi(page, mock)
 
   await page.goto('/chats')
-  await page.getByLabel('Черновик сообщения').fill('Счёт за доставку')
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('drafts:/chats'))).toBe('Счёт за доставку')
+  await expect(page.getByRole('heading', { name: 'Чаты' })).toBeVisible()
+  await expect(page.getByText('появится позже')).toBeVisible()
 
   mock.authorized = false
   await page.reload()
@@ -118,7 +118,8 @@ test('черновик чата сохраняется после истечен
   await page.getByRole('button', { name: 'Войти' }).click()
 
   await expect(page).toHaveURL(/\/chats$/)
-  await expect(page.getByLabel('Черновик сообщения')).toHaveValue('Счёт за доставку')
+  await expect(page.getByRole('heading', { name: 'Чаты' })).toBeVisible()
+  await expect(page.getByText('появится позже')).toBeVisible()
 })
 
 test('онбординг показывает статус шагов', async ({ page }) => {
@@ -134,11 +135,17 @@ test('онбординг показывает статус шагов', async ({
 
   await page.goto('/onboarding')
   await expect(page.getByRole('heading', { name: 'Онбординг' })).toBeVisible()
-  await expect(page.getByText('Контекст бизнеса')).toBeVisible()
-  await expect(page.getByText('Чат-бот')).toBeVisible()
-  await expect(page.getByText('ЮKassa')).toBeVisible()
-  await expect(page.getByText('Готово')).toHaveCount(1)
-  await expect(page.getByText('Не сделано')).toHaveCount(2)
+
+  const steps = page.getByRole('navigation', { name: 'Шаги онбординга' })
+  await expect(steps.getByRole('link')).toHaveCount(3)
+  await expect(steps.getByRole('link', { name: 'Контекст агента' })).toBeVisible()
+  await expect(steps.getByRole('link', { name: 'Подключение ЮKassa' })).toBeVisible()
+  await expect(steps.getByRole('link', { name: 'Подключение Telegram' })).toBeVisible()
+  await expect(steps.getByText('Готово')).toHaveCount(1)
+  await expect(steps.getByText('Не сделано')).toHaveCount(0)
+  await expect(steps.getByText('Будет в дальнейшем')).toHaveCount(2)
+  await expect(page.getByText('Контекст бизнеса')).toHaveCount(0)
+  await expect(page.getByText('Чат-бот')).toHaveCount(0)
 })
 
 test('повторная отправка письма подтверждения', async ({ page }) => {

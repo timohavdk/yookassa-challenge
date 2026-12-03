@@ -1,4 +1,18 @@
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+
 export default defineNuxtConfig({
+  alias: {
+    '#contracts': fileURLToPath(new URL('../backend/src/business/contract.ts', import.meta.url)),
+  },
+  vite: {
+    server: {
+      fs: {
+        allow: [repoRoot],
+      },
+    },
+  },
   compatibilityDate: '2025-07-15',
   ssr: false,
   devtools: { enabled: false },
