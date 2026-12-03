@@ -6,6 +6,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly retryAfterSeconds?: number
+  readonly templateUrl?: string
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.message)
@@ -13,12 +14,14 @@ export class ApiError extends Error {
     this.status = status
     this.code = body.code
     this.retryAfterSeconds = body.retryAfterSeconds
+    this.templateUrl = body.templateUrl
   }
 }
 
 interface RequestOptions {
   method?: string
   body?: unknown
+  formData?: FormData
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,6 +44,9 @@ function readErrorBody(payload: unknown): ApiErrorBody {
       ? record.message
       : 'Ошибка запроса',
     retryAfterSeconds,
+    templateUrl: typeof record.templateUrl === 'string'
+      ? record.templateUrl
+      : undefined,
   }
 }
 
@@ -52,13 +58,14 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
       credentials: 'include',
       headers: {
         Accept: 'application/json',
-        ...(options.body !== undefined
+        ...(options.body !== undefined && !options.formData
           ? { 'Content-Type': 'application/json' }
           : {}),
       },
-      body: options.body !== undefined
-        ? JSON.stringify(options.body)
-        : undefined,
+      body: options.formData
+        ?? (options.body !== undefined
+          ? JSON.stringify(options.body)
+          : undefined),
     })
   }
   catch {

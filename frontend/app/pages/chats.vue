@@ -1,28 +1,15 @@
 <script setup lang="ts">
-import { useChatDraft } from '~/features/chats/model/draft'
-
-useHead({ title: 'Диалоги' })
-
-const draft = useChatDraft()
+useHead({ title: 'Чаты' })
 </script>
 
 <template>
   <section>
     <h1 :class="$style.title">
-      Диалоги
+      Чаты
     </h1>
-    <p :class="$style.empty">
-      Нет диалогов
+    <p :class="$style.note">
+      Будет в дальнейшем. Раздел чатов появится позже.
     </p>
-    <UFormField label="Черновик сообщения" :class="$style.field">
-      <UTextarea
-        v-model="draft"
-        name="draft"
-        :rows="4"
-        class="w-full"
-        placeholder="Напишите сообщение клиенту"
-      />
-    </UFormField>
   </section>
 </template>
 
@@ -33,12 +20,8 @@ const draft = useChatDraft()
   color: var(--app-text);
 }
 
-.empty {
-  margin: 0 0 20px;
+.note {
+  margin: 0;
   color: var(--app-text-muted);
-}
-
-.field {
-  display: block;
 }
 </style>

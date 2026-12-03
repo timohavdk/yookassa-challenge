@@ -15,6 +15,7 @@ from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+from agent.context import versions_from_payload
 from agent.orchestrator import Orchestrator
 from agent.sessions import SessionStore
 
@@ -102,6 +103,10 @@ def make_handler(
             if business_id is None:
                 return
 
+            if method == "PUT" and path == "/v1/context":
+                self._replace_context(business_id)
+                return
+
             if method == "POST" and path == "/v1/sessions":
                 self._create_session(business_id)
                 return
@@ -129,6 +134,18 @@ def make_handler(
                 self._send(400, {"code": "business_required"})
                 return None
             return business_id
+
+        def _replace_context(self, business_id: str) -> None:
+            body = self._read_json()
+            if body is None:
+                self._send(400, {"code": "invalid_body"})
+                return
+            versions = versions_from_payload(body.get("versions"))
+            if versions is None:
+                self._send(400, {"code": "invalid_body"})
+                return
+            self.orchestrator.retriever.set_versions(business_id, versions)
+            self._send(200, {"accepted": True})
 
         def _create_session(self, business_id: str) -> None:
             body = self._read_json()

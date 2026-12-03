@@ -16,6 +16,8 @@ export const envSchema = Joi.object({
   SMTP_USER: Joi.string().allow('').default(''),
   SMTP_PASS: Joi.string().allow('').default(''),
   MAIL_FROM: Joi.string().allow('').default(''),
+  AGENT_URL: Joi.string().allow('').default(''),
+  AGENT_SERVICE_TOKEN: Joi.string().allow('').default(''),
 }).unknown(true);
 
 export type ValidatedEnv = {
@@ -31,6 +33,8 @@ export type ValidatedEnv = {
   SMTP_USER: string;
   SMTP_PASS: string;
   MAIL_FROM: string;
+  AGENT_URL: string;
+  AGENT_SERVICE_TOKEN: string;
 };
 
 function sessionTtlMs(raw: string): number {
@@ -55,6 +59,8 @@ export function toAppConfig(env: ValidatedEnv): AppConfig {
     sessionCookieSecure: nodeEnv === 'production',
     devMailbox: nodeEnv !== 'production' && devMailboxRequested,
     bcryptRounds: nodeEnv === 'test' ? 4 : 10,
+    agentUrl: (env.AGENT_URL || (nodeEnv === 'test' ? '' : 'http://127.0.0.1:8000')).replace(/\/$/, ''),
+    agentServiceToken: env.AGENT_SERVICE_TOKEN || 'dev-agent-token',
     smtp: {
       host: env.SMTP_HOST || '',
       port: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 587,

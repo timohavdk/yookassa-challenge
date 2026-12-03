@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Sequence
 
 from smolagents import Tool
+
+from agent.context import resolve_versions
+from agent.contract import AgentRetrieval, ContextVersion
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 
@@ -15,19 +19,37 @@ def _tokens(text: str) -> set[str]:
 
 
 class BusinessContextRetriever:
-    """Лексический ретривер: документы уже подготовлены и привязаны к business id."""
+    """Лексический ретривер. Версии контекста приходят из сохранённого контекста бизнеса."""
 
     def __init__(self) -> None:
         self._documents: dict[str, list[str]] = {}
+        self._versions: dict[str, list[ContextVersion]] = {}
         self._lock = threading.Lock()
 
     def add(self, business_id: str, text: str) -> None:
         with self._lock:
             self._documents.setdefault(business_id, []).append(text)
 
-    def retrieve(self, business_id: str, query: str, limit: int = 3) -> list[str]:
+    def set_versions(self, business_id: str, versions: Sequence[ContextVersion]) -> None:
+        """Подменяет документы бизнеса сохранёнными версиями контекста."""
         with self._lock:
-            documents = list(self._documents.get(business_id, ()))
+            self._versions[business_id] = list(versions)
+
+    def resolve(self, business_id: str) -> AgentRetrieval:
+        with self._lock:
+            if business_id in self._versions:
+                return resolve_versions(self._versions[business_id])
+            passages = tuple(self._documents.get(business_id, ()))
+        return AgentRetrieval(
+            version=None,
+            using_stale_context=False,
+            catalog_empty=False,
+            notices=(),
+            passages=passages,
+        )
+
+    def retrieve(self, business_id: str, query: str, limit: int = 3) -> list[str]:
+        documents = list(self.resolve(business_id).passages)
         query_tokens = _tokens(query)
         if not documents or not query_tokens:
             return []
@@ -62,5 +84,6 @@ class BusinessContextTool(Tool):
         self._business_id = business_id
 
     def forward(self, query: str) -> str:
+        resolved = self._retriever.resolve(self._business_id)
         passages = self._retriever.retrieve(self._business_id, query)
-        return "\n".join(passages)
+        return "\n".join((*resolved.notices, *passages))

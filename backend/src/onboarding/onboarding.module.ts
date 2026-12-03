@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { BusinessModule } from '../business/business.module';
 import { GetOnboardingStatus } from './get-onboarding-status';
 import { OnboardingController } from './onboarding.controller';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, BusinessModule],
   controllers: [OnboardingController],
   providers: [GetOnboardingStatus],
 })
