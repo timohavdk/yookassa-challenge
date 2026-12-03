@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
-import { BusinessOrm } from '../auth/infrastructure/persistence/business.orm-entity';
 import { BusinessModule } from '../business/business.module';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { BotReadiness } from './application/bot-readiness';
@@ -28,7 +27,6 @@ import { TypeOrmBotStore } from './infrastructure/typeorm-bot-store';
     AuthModule,
     BusinessModule,
     TypeOrmModule.forFeature([
-      BusinessOrm,
       TelegramBotOrm,
       DialogOrm,
       DialogMessageOrm,

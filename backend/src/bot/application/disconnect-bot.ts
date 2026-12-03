@@ -23,10 +23,8 @@ export class DisconnectBot {
     if (!own || own.status !== 'connected' || !own.tokenCiphertext) {
       throw new ApiException(404, 'bot_not_connected', BOT_NOT_CONNECTED_MESSAGE);
     }
-    let token: string;
-    try {
-      token = this.secrets.open(own.tokenCiphertext);
-    } catch {
+    const token = this.secrets.openOrNull(own.tokenCiphertext);
+    if (!token) {
       throw new ApiException(404, 'bot_not_connected', BOT_NOT_CONNECTED_MESSAGE);
     }
     try {

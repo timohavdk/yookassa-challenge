@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { isUniqueViolation } from '../../auth/infrastructure/persistence/unique-violation';
 import {
   BotRepository,
   StoredBot,
@@ -37,6 +38,10 @@ export class TypeOrmBotStore implements BotRepository {
 
   async saveBot(bot: StoredBot): Promise<void> {
     await this.bots.save(bot);
+  }
+
+  async deleteById(id: string): Promise<void> {
+    await this.bots.delete({ id });
   }
 
   async isUpdateProcessed(botId: string, updateId: string): Promise<boolean> {
@@ -77,13 +82,4 @@ export class TypeOrmBotStore implements BotRepository {
     const found = await this.messages.findOne({ where: { dialogId, updateId, direction: 'out' } });
     return Boolean(found);
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  if (error instanceof QueryFailedError) {
-    const driver = (error as QueryFailedError & { driverError?: { code?: string } }).driverError;
-    return driver?.code === '23505';
-  }
-  return typeof error === 'object' && error !== null && 'code' in error
-    && (error as { code?: string }).code === '23505';
 }

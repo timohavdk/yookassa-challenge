@@ -30,4 +30,13 @@ export class SecretBox {
       decipher.final(),
     ]).toString('utf8');
   }
+
+  openOrNull(payload: string | null): string | null {
+    if (!payload) return null;
+    try {
+      return this.open(payload);
+    } catch {
+      return null;
+    }
+  }
 }

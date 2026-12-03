@@ -78,13 +78,8 @@ export class ReceiveTelegramUpdate {
   }
 
   private async sendGreeting(ciphertext: string | null, chatId: string, greeting: string): Promise<void> {
-    if (!ciphertext) {
-      throw new ApiException(500, 'internal_error', 'Внутренняя ошибка');
-    }
-    let token: string;
-    try {
-      token = this.secrets.open(ciphertext);
-    } catch {
+    const token = this.secrets.openOrNull(ciphertext);
+    if (!token) {
       throw new ApiException(500, 'internal_error', 'Внутренняя ошибка');
     }
     try {

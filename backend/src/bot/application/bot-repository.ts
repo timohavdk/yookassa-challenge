@@ -49,6 +49,7 @@ export interface BotRepository {
   upsertDialog(input: UpsertDialogInput): Promise<StoredDialog>;
   saveMessage(message: StoredDialogMessage): Promise<void>;
   hasOutbound(dialogId: string, updateId: string): Promise<boolean>;
+  deleteById(id: string): Promise<void>;
 }
 
 export const BOT_REPOSITORY = Symbol('BOT_REPOSITORY');

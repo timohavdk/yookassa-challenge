@@ -35,6 +35,7 @@ class MemoryBots implements BotRepository {
   dialogs: StoredDialog[] = [];
   messages: StoredDialogMessage[] = [];
   updates: { botId: string; updateId: string }[] = [];
+  failNextSave = false;
 
   async findByBusinessId(businessId: string): Promise<StoredBot | null> {
     return this.bots.find((bot) => bot.businessId === businessId) ?? null;
@@ -49,9 +50,19 @@ class MemoryBots implements BotRepository {
   }
 
   async saveBot(bot: StoredBot): Promise<void> {
+    if (this.failNextSave) {
+      this.failNextSave = false;
+      const error = new Error('duplicate key value violates unique constraint') as Error & { code: string };
+      error.code = '23505';
+      throw error;
+    }
     const index = this.bots.findIndex((item) => item.id === bot.id);
     if (index >= 0) this.bots[index] = bot;
     else this.bots.push(bot);
+  }
+
+  async deleteById(id: string): Promise<void> {
+    this.bots = this.bots.filter((bot) => bot.id !== id);
   }
 
   async isUpdateProcessed(botId: string, updateId: string): Promise<boolean> {
@@ -266,6 +277,29 @@ describe('подключение чат-бота', () => {
       502,
       'webhook_failed',
     );
+    expect(bots.bots).toHaveLength(0);
+    expect(telegram.webhooks.size).toBe(0);
+  });
+
+  it('refuses the bot id before calling Telegram when the row is already taken', async () => {
+    bots.failNextSave = true;
+    await expectCode(
+      connectBot.execute('biz-1', { token: TOKEN, greeting: 'Здравствуйте' }),
+      409,
+      'bot_taken',
+    );
+    expect(telegram.calls).not.toContain('setWebhook');
+    expect(telegram.calls).not.toContain('deleteWebhook');
+  });
+
+  it('rejects a webhook address that is not https', async () => {
+    const http = new ConnectBot(bots, telegram, box, { webhookBaseUrl: 'http://hooks.example' });
+    await expectCode(
+      http.execute('biz-1', { token: TOKEN, greeting: 'Здравствуйте' }),
+      503,
+      'webhook_not_configured',
+    );
+    expect(telegram.calls).not.toContain('setWebhook');
     expect(bots.bots).toHaveLength(0);
   });
 

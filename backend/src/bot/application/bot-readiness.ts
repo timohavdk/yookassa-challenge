@@ -1,20 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { BusinessOrm } from '../../auth/infrastructure/persistence/business.orm-entity';
+import { ApiException } from '../../common/api.exception';
+import { BusinessLookup } from '../../business/business-lookup';
 import { BOT_REPOSITORY, BotRepository } from './bot-repository';
 
 @Injectable()
 export class BotReadiness {
   constructor(
-    @InjectRepository(BusinessOrm) private readonly businesses: Repository<BusinessOrm>,
+    private readonly lookup: BusinessLookup,
     @Inject(BOT_REPOSITORY) private readonly bots: BotRepository,
   ) {}
 
   async forUser(userId: string): Promise<boolean> {
-    const business = await this.businesses.findOne({ where: { userId } });
-    if (!business) return false;
-    const bot = await this.bots.findByBusinessId(business.id);
-    return bot?.status === 'connected';
+    try {
+      const businessId = await this.lookup.idForUser(userId);
+      const bot = await this.bots.findByBusinessId(businessId);
+      return bot?.status === 'connected';
+    } catch (error) {
+      if (error instanceof ApiException && error.getStatus() === 404) return false;
+      throw error;
+    }
   }
 }

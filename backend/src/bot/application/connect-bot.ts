@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ApiException } from '../../common/api.exception';
+import { isUniqueViolation } from '../../auth/infrastructure/persistence/unique-violation';
 import { randomToken } from '../../common/crypto.util';
 import { SecretBox } from '../domain/secret-box';
 import { hashWebhookSecret } from '../domain/webhook-secret';
 import {
   BOT_ALREADY_CONNECTED_MESSAGE,
+  BOT_TAKEN_MESSAGE,
   BOTFATHER_URL,
   BotView,
   GREETING_INVALID_MESSAGE,
@@ -18,7 +20,7 @@ import { BOT_REPOSITORY, BotRepository, StoredBot } from './bot-repository';
 import { BOT_RUNTIME, BotRuntime } from './bot-runtime';
 import { presentBot } from './bot-view';
 import { identifyBot, readGreeting, readToken } from './identify-bot';
-import { TELEGRAM_CLIENT, TelegramCallFailed, TelegramClient, TelegramUnauthorized } from './telegram-client';
+import { TELEGRAM_CLIENT, TelegramCallFailed, TelegramClient, TelegramIdentity, TelegramUnauthorized } from './telegram-client';
 
 @Injectable()
 export class ConnectBot {
@@ -43,12 +45,22 @@ export class ConnectBot {
     if (own?.status === 'connected') {
       throw new ApiException(409, 'bot_already_connected', BOT_ALREADY_CONNECTED_MESSAGE);
     }
+    const created = !own;
     const id = own?.id ?? randomUUID();
+    if (created) {
+      try {
+        await this.bots.saveBot(reservedBot(id, businessId, identity, greeting));
+      } catch (error) {
+        if (isUniqueViolation(error)) throw await this.claimConflict(identity.id, businessId);
+        throw error;
+      }
+    }
     const secret = randomToken();
     const url = `${base}/telegram/webhook/${id}`;
     try {
       await this.telegram.setWebhook(token, { url, secretToken: secret });
     } catch (error) {
+      if (created) await this.bots.deleteById(id);
       if (error instanceof TelegramUnauthorized) {
         throw new ApiException(422, 'invalid_token', INVALID_TOKEN_MESSAGE, {
           instructionUrl: BOTFATHER_URL,
@@ -73,13 +85,16 @@ export class ConnectBot {
       connectedAt: new Date(),
       disconnectedAt: null,
     };
-    try {
-      await this.bots.saveBot(record);
-    } catch (error) {
-      await this.telegram.deleteWebhook(token).catch(() => undefined);
-      throw error;
-    }
+    await this.bots.saveBot(record);
     return presentBot(record);
+  }
+
+  private async claimConflict(telegramBotId: string, businessId: string): Promise<ApiException> {
+    const holder = await this.bots.findByTelegramBotId(telegramBotId);
+    if (holder?.businessId === businessId) {
+      return new ApiException(409, 'bot_already_connected', BOT_ALREADY_CONNECTED_MESSAGE);
+    }
+    return new ApiException(409, 'bot_taken', BOT_TAKEN_MESSAGE);
   }
 }
 
@@ -88,10 +103,32 @@ function webhookBase(value: string): string | null {
   if (!trimmed) return null;
   try {
     const url = new URL(trimmed);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.protocol !== 'https:') return null;
     const path = url.pathname.replace(/\/$/, '');
     return `${url.origin}${path === '/' ? '' : path}`;
   } catch {
     return null;
   }
+}
+
+function reservedBot(
+  id: string,
+  businessId: string,
+  identity: TelegramIdentity,
+  greeting: string,
+): StoredBot {
+  return {
+    id,
+    businessId,
+    telegramBotId: identity.id,
+    name: identity.name,
+    username: identity.username,
+    tokenCiphertext: null,
+    tokenMask: '',
+    secretHash: null,
+    greeting,
+    status: 'disconnected',
+    connectedAt: null,
+    disconnectedAt: null,
+  };
 }
