@@ -1,6 +1,7 @@
 import { isBotToken } from '../contract';
 import {
   TelegramCallFailed,
+  TelegramChatForbidden,
   TelegramClient,
   TelegramIdentity,
   TelegramUnauthorized,
@@ -75,6 +76,9 @@ export class HttpTelegramClient implements TelegramClient {
     if (payload.ok === true) return payload;
     if (payload.error_code === 401 || response.status === 401 || response.status === 404) {
       throw new TelegramUnauthorized();
+    }
+    if (payload.error_code === 403) {
+      throw new TelegramChatForbidden();
     }
     throw new TelegramCallFailed(method);
   }

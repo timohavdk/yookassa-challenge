@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApiError, apiFetch } from './client'
+import { apiFetch, parseResponse } from './client'
 
 export const BOTFATHER_URL = 'https://t.me/BotFather'
 
@@ -34,32 +34,24 @@ export type ConnectBotRequest = z.infer<typeof connectBotRequestSchema>
 export type VerifyBotResponse = z.infer<typeof verifyBotResponseSchema>
 export type BotView = z.infer<typeof botViewSchema>
 
-function parse<T>(schema: z.ZodType<T>, payload: unknown): T {
-  const parsed = schema.safeParse(payload)
-  if (!parsed.success) {
-    throw new ApiError(500, { code: 'invalid_response', message: 'Некорректный ответ сервера' })
-  }
-  return parsed.data
-}
-
 export async function fetchBot() {
-  return parse(botViewSchema, await apiFetch<unknown>('/bot'))
+  return parseResponse(botViewSchema, await apiFetch<unknown>('/bot'))
 }
 
 export async function verifyBot(body: VerifyBotRequest) {
-  return parse(verifyBotResponseSchema, await apiFetch<unknown>('/bot/verify', {
+  return parseResponse(verifyBotResponseSchema, await apiFetch<unknown>('/bot/verify', {
     method: 'POST',
     body,
   }))
 }
 
 export async function connectBot(body: ConnectBotRequest) {
-  return parse(botViewSchema, await apiFetch<unknown>('/bot', {
+  return parseResponse(botViewSchema, await apiFetch<unknown>('/bot', {
     method: 'POST',
     body,
   }))
 }
 
 export async function disconnectBot() {
-  return parse(botViewSchema, await apiFetch<unknown>('/bot', { method: 'DELETE' }))
+  return parseResponse(botViewSchema, await apiFetch<unknown>('/bot', { method: 'DELETE' }))
 }

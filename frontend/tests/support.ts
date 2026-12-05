@@ -15,6 +15,34 @@ export interface PreviewRowMock {
   errors: string[]
 }
 
+export interface MessageMock {
+  id: string
+  direction: 'in' | 'out'
+  text: string
+  media: 'photo' | 'voice' | 'file' | 'sticker' | 'other' | null
+  status: 'received' | 'sending' | 'delivered' | 'failed'
+  failure: 'blocked' | 'unavailable' | null
+  createdAt: string
+}
+
+export interface InvoiceMock {
+  id: string
+  description: string
+  amount: string
+  status: 'draft' | 'pending' | 'paid' | 'canceled' | 'replaced' | 'partially_refunded' | 'refunded'
+  createdAt: string
+}
+
+export interface DialogMock {
+  id: string
+  clientName: string
+  clientUsername: string
+  unreadCount: number
+  lastMessageAt: string
+  messages: MessageMock[]
+  invoices: InvoiceMock[]
+}
+
 export interface ApiMock {
   authorized: boolean
   onboardingCompleted: boolean
@@ -43,6 +71,13 @@ export interface ApiMock {
   lastConnect: Record<string, unknown> | null
   lastToken: string
   botGreeting: string
+  dialogs: DialogMock[]
+  readCalls: string[]
+  sentMessages: { dialogId: string, text: string }[]
+  replyFailure: 'blocked' | 'unavailable' | null
+  dialogEvents: { dialogId: string }[]
+  dialogEventsGate: Promise<void>
+  dialogEventsCalls: number
 }
 
 export function createApiMock(): ApiMock {
@@ -78,6 +113,54 @@ export function createApiMock(): ApiMock {
     lastConnect: null,
     lastToken: '',
     botGreeting: '',
+    dialogs: [],
+    readCalls: [],
+    sentMessages: [],
+    replyFailure: null,
+    dialogEvents: [],
+    dialogEventsGate: Promise.resolve(),
+    dialogEventsCalls: 0,
+  }
+}
+
+export function dialogMock(
+  id: string,
+  clientName: string,
+  lastMessageAt: string,
+  messages: Partial<MessageMock>[],
+  extra: Partial<DialogMock> = {},
+): DialogMock {
+  return {
+    id,
+    clientName,
+    clientUsername: id.replace(/^d-/, ''),
+    unreadCount: 0,
+    lastMessageAt,
+    messages: messages.map((message, index) => ({
+      id: `${id}-m${index + 1}`,
+      direction: 'in',
+      text: '',
+      media: null,
+      status: message.direction === 'out'
+        ? 'delivered'
+        : 'received',
+      failure: null,
+      createdAt: lastMessageAt,
+      ...message,
+    })),
+    invoices: [],
+    ...extra,
+  }
+}
+
+function dialogSummary(dialog: DialogMock) {
+  return {
+    id: dialog.id,
+    clientName: dialog.clientName,
+    clientUsername: dialog.clientUsername,
+    lastMessage: dialog.messages.at(-1) ?? null,
+    lastMessageAt: dialog.lastMessageAt,
+    unreadCount: dialog.unreadCount,
   }
 }
 
@@ -347,6 +430,80 @@ export async function installApi(page: Page, mock: ApiMock) {
       mock.botStatus = 'disconnected'
       await fulfill(route, 200, botPayload(mock))
       return
+    }
+
+    if (method === 'GET' && path === '/dialogs/events') {
+      mock.dialogEventsCalls += 1
+      await mock.dialogEventsGate
+      const events = mock.dialogEvents.splice(0)
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache',
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+        },
+        body: `retry: 3600000\n\n${events
+          .map(event => `event: dialog-changed\ndata: ${JSON.stringify(event)}\n\n`)
+          .join('')}`,
+      })
+      return
+    }
+
+    if (method === 'GET' && path === '/dialogs') {
+      const dialogs = [...mock.dialogs]
+        .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))
+        .map(dialogSummary)
+      await fulfill(route, 200, { dialogs })
+      return
+    }
+
+    const dialogPath = /^\/dialogs\/([^/]+)(\/read|\/messages)?$/.exec(path)
+    if (dialogPath) {
+      const dialog = mock.dialogs.find(item => item.id === decodeURIComponent(dialogPath[1] ?? ''))
+      if (!dialog) {
+        await fulfill(route, 404, { code: 'dialog_not_found', message: 'Диалог не найден' })
+        return
+      }
+      const action = dialogPath[2]
+      if (method === 'GET' && !action) {
+        await fulfill(route, 200, {
+          dialog: dialogSummary(dialog),
+          messages: dialog.messages,
+          invoices: dialog.invoices,
+        })
+        return
+      }
+      if (method === 'POST' && action === '/read') {
+        mock.readCalls.push(dialog.id)
+        dialog.unreadCount = 0
+        await fulfill(route, 200, dialogSummary(dialog))
+        return
+      }
+      if (method === 'POST' && action === '/messages') {
+        const text = String(body.text ?? '').trim()
+        mock.sentMessages.push({ dialogId: dialog.id, text })
+        const createdAt = new Date().toISOString()
+        const message: MessageMock = {
+          id: `${dialog.id}-out${mock.sentMessages.length}`,
+          direction: 'out',
+          text,
+          media: null,
+          status: mock.replyFailure
+            ? 'failed'
+            : 'delivered',
+          failure: mock.replyFailure,
+          createdAt,
+        }
+        dialog.messages.push(message)
+        dialog.lastMessageAt = createdAt
+        await fulfill(route, 200, {
+          dialog: dialogSummary(dialog),
+          messages: [message],
+        })
+        return
+      }
     }
 
     await fulfill(route, 404, { code: 'not_found', message: path })

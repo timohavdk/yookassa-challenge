@@ -1,4 +1,4 @@
-import { TelegramCallFailed, TelegramUnauthorized } from '../application/telegram-client';
+import { TelegramCallFailed, TelegramChatForbidden, TelegramUnauthorized } from '../application/telegram-client';
 import { HttpTelegramClient } from './http-telegram-client';
 
 const TOKEN = '123456789:AAHci8qFakeTokenValue1234567890';
@@ -53,6 +53,19 @@ describe('HttpTelegramClient', () => {
     await expect(client.getMe(TOKEN)).resolves.toBeNull();
     await expect(client.setWebhook(TOKEN, { url: 'https://hooks.example/hook', secretToken: 'abc' }))
       .rejects.toBeInstanceOf(TelegramUnauthorized);
+  });
+
+  it('reports a chat that blocked the bot separately from other failures', async () => {
+    const blocked = async () => jsonResponse(
+      { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+      403,
+    );
+    const client = new HttpTelegramClient('https://api.telegram.org', blocked as typeof fetch);
+    await expect(client.sendMessage(TOKEN, '77', 'Привет')).rejects.toBeInstanceOf(TelegramChatForbidden);
+
+    const tooMany = async () => jsonResponse({ ok: false, error_code: 429, description: 'Too Many Requests' }, 429);
+    const busy = new HttpTelegramClient('https://api.telegram.org', tooMany as typeof fetch);
+    await expect(busy.sendMessage(TOKEN, '77', 'Привет')).rejects.toBeInstanceOf(TelegramCallFailed);
   });
 
   it('maps a network failure to a token-free error', async () => {
