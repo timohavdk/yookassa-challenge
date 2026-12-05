@@ -4,6 +4,8 @@ import request from 'supertest';
 import { Repository } from 'typeorm';
 import { SecretBox } from '../src/bot/domain/secret-box';
 import { YOOKASSA_READINESS } from '../src/invoices/application/yookassa-readiness';
+import { McpToolCall } from '../src/yookassa/application/mcp-tool-call';
+import { McpUnauthorized } from '../src/yookassa/application/yookassa-mcp';
 import { YOOKASSA_INSTRUCTION_URL, maskMcpToken } from '../src/yookassa/contract';
 import { YooKassaConnectionOrm } from '../src/yookassa/infrastructure/persistence/yookassa-connection.orm-entity';
 import { FakeTelegram } from './bot-fakes';
@@ -102,6 +104,13 @@ describe('yookassa connection', () => {
 
     yookassa.unauthorized = true;
     const readiness = app.get(YOOKASSA_READINESS);
+    await expect(readiness.forBusiness(businessId)).resolves.toEqual({
+      connected: true,
+      receiptsEnabled: false,
+    });
+    expect((await owner.get('/yookassa')).body.status).toBe('connected');
+    await expect(app.get(McpToolCall).execute(businessId, 'get_payment', { id: 'pay_1' }))
+      .rejects.toBeInstanceOf(McpUnauthorized);
     await expect(readiness.forBusiness(businessId)).resolves.toEqual({
       connected: false,
       receiptsEnabled: false,

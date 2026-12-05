@@ -5,8 +5,8 @@ import {
   CatalogMatch,
   DOUBLE_PAID_TEXT,
   DRAFT_READY_TEXT,
+  CLARIFY_TEXT,
   EMPTY_CATALOG_NOTICE,
-  HELP_TEXT,
   INVOICE_STATUS_LABELS,
   MANUAL_HINT,
   NOT_IN_CATALOG_TEXT,
@@ -21,8 +21,9 @@ import {
   askQuantity,
   removedText,
 } from '../contract';
-import { discountHint, isReceiptContact, quantitiesFor } from './quote';
-import { CatalogRow, fold, searchCatalog } from './search-catalog';
+import { OrderCommand, localIntent, resolveIntent, selectOrder } from './order-intent';
+import { discountHint, isReceiptContact } from './quote';
+import { CatalogRow, fold } from './search-catalog';
 
 export interface PlanInvoice {
   id: string;
@@ -47,6 +48,8 @@ export interface PlanInput {
   businessDescription: string;
   notices: string[];
   draftLineNames: string[];
+  /** Разбор модели. Если его нет, команда читается из реплики предпринимателя. */
+  command?: OrderCommand | null;
 }
 
 export interface PlanLine {
@@ -79,19 +82,20 @@ export function planDialog(input: PlanInput): Plan {
   const hint = discountHint(input.businessDescription);
   const pending = input.invoices.find((invoice) => invoice.status === 'pending') ?? null;
   const mode = resolveMode(folded, input.mode, pending?.id ?? null);
+  const intent = resolveIntent(input.entrepreneurText, input.catalog, input.command ?? null);
 
-  if (wantsRefund(folded)) return refundPlan(input, folded, hint);
-  if (asksPayment(folded)) {
+  if (intent === 'refund') return refundPlan(input, folded, hint);
+  if (intent === 'payment') {
     return plan({ reply: paymentReply(input.invoices), discountHint: hint });
   }
-  if (wantsRemoval(folded)) return removalPlan(input, folded, hint);
-  if (wantsInvoice(folded) || mode.explicit) {
-    if (pending && !mode.resolved) {
+  if (intent === 'remove') return removalPlan(input, folded, hint);
+  if (intent === 'build' || intent === 'issue' || intent === 'replace' || intent === 'new' || mode.explicit) {
+    if (intent === 'issue' && pending && !mode.resolved) {
       return plan({ reply: UNPAID_CHOICE_TEXT, pendingChoice: true, discountHint: hint });
     }
     return invoicePlan(input, mode, hint);
   }
-  return plan({ reply: HELP_TEXT, discountHint: hint });
+  return plan({ reply: CLARIFY_TEXT, discountHint: hint });
 }
 
 export function openingText(invoices: PlanInvoice[], notices: string[]): { text: string; pendingChoice: boolean } {
@@ -124,8 +128,12 @@ function invoicePlan(
     });
   }
 
-  const query = [input.clientText, input.entrepreneurText].filter(Boolean).join('\n');
-  const matches = input.found ?? searchCatalog(input.catalog, query);
+  const commanded = localIntent(input.entrepreneurText, input.catalog) === 'clarify'
+    ? input.command?.items ?? []
+    : [];
+  const selected = selectOrder(input.catalog, input.clientText, input.entrepreneurText, commanded);
+  const matches = selected.matches;
+  const quantities = selected.quantities;
   if (!matches.length) {
     return plan({
       reply: NOT_IN_CATALOG_TEXT,
@@ -136,7 +144,6 @@ function invoicePlan(
     });
   }
 
-  const quantities = quantitiesFor(matches, query);
   const missing = matches.filter((item) => !quantities.get(item.id));
   if (missing.length) {
     const names = missing.map((item) => item.name).join(', ');

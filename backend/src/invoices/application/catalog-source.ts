@@ -6,6 +6,7 @@ import {
   STALE_CONTEXT_NOTICE,
   CatalogMatch,
 } from '../contract';
+import { OrderCommand } from '../domain/order-intent';
 import { CatalogRow, matchesFromAgent } from '../domain/search-catalog';
 import { asMoney } from '../domain/quote';
 
@@ -18,11 +19,22 @@ export interface ReadyCatalog {
 export interface AgentCatalogClient {
   /** null — сервис агента недоступен, бэкенд ищет сам. */
   search(businessId: string, query: string): Promise<{ id: string; price?: string }[] | null>;
+  /** null — модель недоступна, команда читается на бэкенде. */
+  interpret(businessId: string, input: {
+    entrepreneurText: string;
+    clientText: string;
+    names: string[];
+  }): Promise<OrderCommand | null>;
 }
 
 export interface CatalogSource {
   load(businessId: string): Promise<ReadyCatalog>;
   search(businessId: string, query: string): Promise<CatalogMatch[]>;
+  interpret(businessId: string, input: {
+    entrepreneurText: string;
+    clientText: string;
+    names: string[];
+  }): Promise<OrderCommand | null>;
 }
 
 export const CATALOG_SOURCE = Symbol('CATALOG_SOURCE');
@@ -65,5 +77,13 @@ export class ReadyCatalogSource implements CatalogSource {
     const ready = await this.load(businessId);
     const remote = await this.agent.search(businessId, query);
     return matchesFromAgent(ready.items, remote, query);
+  }
+
+  async interpret(businessId: string, input: {
+    entrepreneurText: string;
+    clientText: string;
+    names: string[];
+  }): Promise<OrderCommand | null> {
+    return this.agent.interpret(businessId, input);
   }
 }

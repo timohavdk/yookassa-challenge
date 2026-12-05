@@ -37,7 +37,7 @@ describe('подключение ЮKassa токеном MCP', () => {
     mcp.allow(OTHER);
     verify = new VerifyYooKassa(mcp);
     save = new SaveYooKassa(shops, mcp, box, events);
-    readiness = new StoredYooKassaReadiness(shops, mcp, box, events);
+    readiness = new StoredYooKassaReadiness(shops, box, events);
     seen.length = 0;
     events.subscribe('biz-1', (event) => seen.push(event));
   });
@@ -104,24 +104,30 @@ describe('подключение ЮKassa токеном MCP', () => {
     expect(shops.rows).toHaveLength(1);
   });
 
-  it('disconnects a revoked token and blocks invoicing until a new token is saved', async () => {
+  it('keeps a saved token connected without calling MCP, and blocks invoicing after a rejected payment call', async () => {
     await save.execute('biz-1', credentials());
     mcp.unauthorized = true;
-    await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
-      connected: false,
-      receiptsEnabled: false,
-    });
-    expect(shops.rows[0]?.status).toBe('disconnected');
-    expect(seen).toContainEqual({ status: 'disconnected' });
-
-    mcp.unauthorized = false;
     const calls = mcp.calls.length;
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
-      connected: false,
+      connected: true,
       receiptsEnabled: false,
     });
     expect(mcp.calls).toHaveLength(calls);
+    expect(shops.rows[0]?.status).toBe('connected');
 
+    const gateway = new McpPaymentGateway(new McpToolCall(shops, mcp, box, events));
+    await expect(gateway.getPayment('biz-1', 'pay_1')).rejects.toMatchObject({ disconnected: true });
+    expect(shops.rows[0]?.status).toBe('disconnected');
+    expect(seen).toContainEqual({ status: 'disconnected' });
+
+    const afterReject = mcp.calls.length;
+    await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
+      connected: false,
+      receiptsEnabled: false,
+    });
+    expect(mcp.calls).toHaveLength(afterReject);
+
+    mcp.unauthorized = false;
     mcp.allow('test_RotatedSecretKey9999');
     await save.execute('biz-1', credentials('test_RotatedSecretKey9999'));
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
@@ -130,14 +136,16 @@ describe('подключение ЮKassa токеном MCP', () => {
     });
   });
 
-  it('keeps the connection when MCP does not answer', async () => {
+  it('keeps the connection when MCP does not answer a payment call', async () => {
     await save.execute('biz-1', credentials());
     mcp.down = true;
+    const gateway = new McpPaymentGateway(new McpToolCall(shops, mcp, box, events));
+    await expect(gateway.getPayment('biz-1', 'pay_1')).rejects.toMatchObject({ disconnected: false });
+    expect(shops.rows[0]?.status).toBe('connected');
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: true,
       receiptsEnabled: false,
     });
-    expect(shops.rows[0]?.status).toBe('connected');
   });
 
   it('shows an empty connection before the token is saved', async () => {

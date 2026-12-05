@@ -45,6 +45,7 @@ import {
   YOOKASSA_REQUIRED_MESSAGE,
   InvoiceDraftView,
 } from '../contract';
+import { OrderCommand } from '../domain/order-intent';
 import { Plan, openingText, planDialog } from '../domain/plan-dialog';
 import {
   QuoteLine,
@@ -243,15 +244,19 @@ export class AgentDialog {
   private async turn(session: StoredSession, text: string, state: YooKassaState): Promise<void> {
     const invoices = await this.store.listByDialog(session.businessId, session.dialogId);
     const ready = await this.catalog.load(session.businessId);
-    const clientText = await this.clientContext(session, invoices);
+    const clientText = await this.clientContext(session);
     const draft = invoices.find((invoice) => invoice.status === 'draft') ?? null;
-    const query = [clientText, text].filter(Boolean).join('\n');
-    const found = await this.catalog.search(session.businessId, query);
+    const folded = foldPhrase(text);
+    if (draft && (this.retriesPayment(folded, draft) || (draft.lines.length > 0 && this.asksToIssue(folded) && !this.rebuilds(folded)))) {
+      session.messages.push(this.message('agent', await this.payDraft(session.businessId, draft.id)));
+      await this.store.saveSession(session);
+      return;
+    }
+    const command = await this.readIntent(session.businessId, text, clientText, ready.items.map((item) => item.name));
     const planned = planDialog({
       entrepreneurText: text,
       clientText,
       catalog: ready.items,
-      found,
       invoices: invoices.map(planInvoice),
       mode: session.mode,
       receiptRequired: state.receiptsEnabled,
@@ -259,9 +264,19 @@ export class AgentDialog {
       businessDescription: ready.description,
       notices: ready.notices,
       draftLineNames: draft?.lines.map((line) => line.name) ?? [],
+      command,
     });
     await this.apply(session, planned, ready.items, invoices, draft);
-    session.messages.push(this.message('agent', planned.reply));
+    let reply = planned.reply;
+    const shouldPay = !planned.pendingChoice
+      && Boolean(planned.createDraft?.length)
+      && (this.asksToIssue(folded) || command?.intent === 'issue' || folded.includes('замен'));
+    if (shouldPay) {
+      const fresh = await this.store.listByDialog(session.businessId, session.dialogId);
+      const created = fresh.find((invoice) => invoice.status === 'draft' && invoice.lines.length > 0);
+      if (created) reply = await this.payDraft(session.businessId, created.id);
+    }
+    session.messages.push(this.message('agent', reply));
     session.clientQuestion = planned.clientQuestion;
     session.discountHint = planned.discountHint;
     session.pendingChoice = planned.pendingChoice;
@@ -476,19 +491,69 @@ export class AgentDialog {
     if (!invoice.description.trim()) invoice.description = paymentDescription(quoted.lines) || 'Счёт';
   }
 
-  private async clientContext(session: StoredSession, invoices: StoredInvoice[]): Promise<string> {
+  private async readIntent(
+    businessId: string,
+    entrepreneurText: string,
+    clientText: string,
+    names: string[],
+  ): Promise<OrderCommand | null> {
+    try {
+      return await this.catalog.interpret(businessId, { entrepreneurText, clientText, names });
+    } catch {
+      return null;
+    }
+  }
+
+  /** Весь текст диалога. Цену из этих реплик план не берёт. */
+  private async clientContext(session: StoredSession): Promise<string> {
     const messages = await this.dialogs.listMessages(session.dialogId);
-    const issued = [...invoices].reverse().find((invoice) => invoice.status !== 'draft');
-    const since = issued ? Date.parse(issued.createdAt) : 0;
-    const selected = new Set(session.selectedMessageIds);
     return messages
-      .filter((message) => {
-        if (!message.text.trim()) return false;
-        if (selected.has(message.id)) return true;
-        return message.createdAt.getTime() > since;
-      })
+      .filter((message) => message.text.trim())
       .map((message) => message.text)
       .join('\n');
+  }
+
+  private asksToIssue(folded: string): boolean {
+    return folded.includes('выстав') || folded.includes('подтверд');
+  }
+
+  private rebuilds(folded: string): boolean {
+    return folded.includes('пересоб')
+      || folded.includes('собери')
+      || folded.includes('собрать')
+      || folded.includes('замен')
+      || folded.includes('новый');
+  }
+
+  /** Следующая реплика после ошибки ЮKassa — дополнительный контекст и повтор MCP. */
+  private retriesPayment(folded: string, draft: StoredInvoice): boolean {
+    if (!draft.paymentError || !draft.lines.length) return false;
+    if (folded.includes('возврат') || folded.includes('оплат') || folded.includes('убер') || folded.includes('удал')) return false;
+    return !this.rebuilds(folded);
+  }
+
+  private async payDraft(businessId: string, invoiceId: string): Promise<string> {
+    try {
+      const result = await this.confirm(businessId, invoiceId);
+      const link = result.invoice.confirmationUrl;
+      if (result.alreadyConfirmed) {
+        return link
+          ? `Счёт уже создан, повторный платёж не создаётся. Ссылка на оплату: ${link}`
+          : 'Счёт уже создан, повторный платёж не создаётся.';
+      }
+      const delivery = result.deliveryFailure
+        ? 'Клиент не получил сообщение. Передайте ссылку на оплату другим способом.'
+        : 'Ссылка отправлена клиенту.';
+      return `Ссылка на оплату: ${link}\n${delivery}`;
+    } catch (error) {
+      if (error instanceof ApiException) {
+        const body = error.getResponse();
+        if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
+          return body.message;
+        }
+      }
+      throw error;
+    }
   }
 
   private async view(
@@ -616,6 +681,10 @@ interface PatchLine {
   quantity: string;
   price: string;
   vatRate: string;
+}
+
+function foldPhrase(text: string): string {
+  return text.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
 }
 
 function readText(body: unknown): string {

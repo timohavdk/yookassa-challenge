@@ -15,11 +15,9 @@ const openId = computed(() => typeof route.query.dialog === 'string' && route.qu
   ? route.query.dialog
   : null)
 const agentOpen = ref(false)
-const selectedMessageIds = ref<string[]>([])
 
 watch(openId, () => {
   agentOpen.value = false
-  selectedMessageIds.value = []
 })
 
 const bot = useQuery({ queryKey: BOT_QUERY_KEY, queryFn: fetchBot })
@@ -42,12 +40,6 @@ watch(connected, (value) => {
     .then(synced => storeInvoices(queryClient, synced.invoices))
     .catch(() => undefined)
 }, { immediate: true })
-
-function toggleMessage(id: string) {
-  selectedMessageIds.value = selectedMessageIds.value.includes(id)
-    ? selectedMessageIds.value.filter(item => item !== id)
-    : [...selectedMessageIds.value, id]
-}
 </script>
 
 <template>
@@ -98,14 +90,11 @@ function toggleMessage(id: string) {
         :dialog-id="openId"
         :can-reply="connected"
         :agent-open="agentOpen"
-        :selected-message-ids="selectedMessageIds"
         @open-agent="agentOpen = true"
-        @toggle-message="toggleMessage"
       />
       <AgentPanel
         v-if="openId && agentOpen"
         :dialog-id="openId"
-        :selected-message-ids="selectedMessageIds"
         @close="agentOpen = false"
       />
       <div v-else :class="$style.placeholder">

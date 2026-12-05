@@ -23,6 +23,17 @@ const HONEY = {
   price: '2500.00',
   vatRate: '20',
 };
+function car(id: string, name: string, price: string) {
+  return {
+    id,
+    name,
+    description: 'аренда',
+    type: 'service',
+    price,
+    vatRate: '22',
+  };
+}
+
 const DELIVERY = {
   id: '55555555-5555-4555-8555-555555555555',
   name: 'Доставка',
@@ -161,6 +172,9 @@ describe('работа с агентом по диалогу', () => {
       async search(_businessId, query) {
         return searchCatalog([HONEY, DELIVERY], query);
       },
+      async interpret() {
+        return null;
+      },
     };
     agent = new AgentDialog(
       { async forBusiness() { return { connected, receiptsEnabled: receipts }; } },
@@ -212,7 +226,7 @@ describe('работа с агентом по диалогу', () => {
 
   it('собирает черновик по каталогу, не берёт цену клиента и шлёт счёт один раз', async () => {
     await agent.open(BUSINESS, dialogId);
-    const asked = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    const asked = await agent.post(BUSINESS, dialogId, { text: 'Собери счёт' });
     expect(asked.draft?.lines.map((line) => [line.name, line.price, line.quantity])).toEqual([
       ['Медовик', '2500.00', '2'],
       ['Доставка', '500.00', '1'],
@@ -236,33 +250,40 @@ describe('работа с агентом по диалогу', () => {
     expect(patched.lines.find((line) => line.name === 'Доставка')?.price).toBe('500.00');
     expect(patched.amount).toBe('4000.00');
 
-    const sent = await agent.confirm(BUSINESS, patched.id);
-    expect(sent.alreadyConfirmed).toBe(false);
-    expect(sent.invoice.status).toBe('pending');
-    expect(sent.invoice.confirmationUrl).toContain('https://example.invalid/pay/');
+    const sent = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    expect(sent.draft).toBeNull();
+    expect(sent.messages.at(-1)?.text).toContain('Ссылка на оплату');
+    const pending = sent.invoices.find((invoice) => invoice.status === 'pending');
+    expect(pending?.confirmationUrl).toContain('https://example.invalid/pay/');
     expect(telegram.sent).toHaveLength(1);
     expect(telegram.sent[0]?.button?.text).toBe('Оплатить');
     expect(store.issued).toEqual([patched.id]);
 
-    const again = await agent.confirm(BUSINESS, patched.id);
-    expect(again.alreadyConfirmed).toBe(true);
-    expect(again.invoice.confirmationUrl).toBe(sent.invoice.confirmationUrl);
+    const again = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    expect(again.pendingChoice).toBe(true);
+    expect(again.messages.at(-1)?.text).toContain('Выставить новый или заменить');
     expect(telegram.sent).toHaveLength(1);
   });
 
   it('ошибка шлюза сохраняет черновик', async () => {
     await agent.open(BUSINESS, dialogId);
-    const draft = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    await agent.post(BUSINESS, dialogId, { text: 'Собери счёт' });
     payments.failNextPayment('Магазин недоступен');
-    await expectCode(agent.confirm(BUSINESS, draft.draft?.id ?? ''), 422, 'payment_failed');
-    expect(store.invoices[0]?.status).toBe('draft');
-    expect(store.invoices[0]?.paymentError).toBe('Магазин недоступен');
+    const failed = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    expect(failed.messages.at(-1)?.text).toBe('Магазин недоступен');
+    expect(failed.draft?.status).toBe('draft');
+    expect(failed.draft?.paymentError).toBe('Магазин недоступен');
+    expect(telegram.sent).toHaveLength(0);
+
+    const retried = await agent.post(BUSINESS, dialogId, { text: 'Попробуйте ещё раз' });
+    expect(retried.messages.at(-1)?.text).toContain('Ссылка на оплату');
+    expect(retried.invoices.some((invoice) => invoice.status === 'pending')).toBe(true);
   });
 
   it('спрашивает, если счёт уже ждёт оплаты, и замена помечает старый', async () => {
     await agent.open(BUSINESS, dialogId);
-    const first = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
-    await agent.confirm(BUSINESS, first.draft?.id ?? '');
+    const first = await agent.post(BUSINESS, dialogId, { text: 'Собери счёт' });
+    await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
     const again = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
     expect(again.pendingChoice).toBe(true);
     expect(again.messages.at(-1)?.text).toBe(UNPAID_CHOICE_TEXT);
@@ -278,30 +299,28 @@ describe('работа с агентом по диалогу', () => {
         createdAt: new Date(Date.now() + 1000),
       },
     ));
-    const replaced = await agent.setMode(BUSINESS, dialogId, { mode: 'replace' });
-    expect(replaced.draft?.replacesInvoiceId).toBe(first.draft?.id);
-    const sent = await agent.confirm(BUSINESS, replaced.draft?.id ?? '');
-    expect(sent.invoice.status).toBe('pending');
+    const replaced = await agent.post(BUSINESS, dialogId, { text: 'Заменить счёт' });
+    expect(replaced.messages.at(-1)?.text).toContain('Ссылка на оплату');
+    expect(store.invoices.find((invoice) => invoice.status === 'pending')?.replacesInvoiceId).toBe(first.draft?.id);
     expect(store.invoices.find((invoice) => invoice.id === first.draft?.id)?.status).toBe('replaced');
     expect(telegram.sent.at(-1)?.text).toContain('неактуальна');
   });
 
   it('сверка отмечает двойную оплату заменённого счёта и оформляет возврат', async () => {
     await agent.open(BUSINESS, dialogId);
-    const first = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
-    const pending = await agent.confirm(BUSINESS, first.draft?.id ?? '');
-    await agent.setMode(BUSINESS, dialogId, { mode: 'replace' });
-    const replacement = store.invoices.find((invoice) => invoice.status === 'draft');
-    await agent.confirm(BUSINESS, replacement?.id ?? '');
-    const stored = store.invoices.find((invoice) => invoice.id === pending.invoice.id);
+    await agent.post(BUSINESS, dialogId, { text: 'Собери счёт' });
+    const pending = await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    const issued = pending.invoices.find((invoice) => invoice.status === 'pending');
+    await agent.post(BUSINESS, dialogId, { text: 'Заменить счёт' });
+    const stored = store.invoices.find((invoice) => invoice.id === issued?.id);
     payments.settle(stored?.paymentId ?? '', 'succeeded');
-    const synced = await agent.syncOne(BUSINESS, pending.invoice.id);
+    const synced = await agent.syncOne(BUSINESS, issued?.id ?? '');
     expect(synced.status).toBe('paid');
     expect(synced.doublePaid).toBe(true);
 
-    payments.observeRefund(stored?.paymentId ?? '', pending.invoice.amount);
+    payments.observeRefund(stored?.paymentId ?? '', issued?.amount ?? '');
     const refund = await agent.post(BUSINESS, dialogId, { text: 'Проверь возврат' });
-    const updated = refund.invoices.find((invoice) => invoice.id === pending.invoice.id);
+    const updated = refund.invoices.find((invoice) => invoice.id === issued?.id);
     expect(updated?.status).toBe('refunded');
     expect(refund.messages.at(-1)?.text).toContain('полный возврат');
     expect(refund.refund).toBeNull();
@@ -309,7 +328,7 @@ describe('работа с агентом по диалогу', () => {
 
   it('помечает черновик устаревшим, когда клиент пишет снова', async () => {
     await agent.open(BUSINESS, dialogId);
-    await agent.post(BUSINESS, dialogId, { text: 'Выставить счёт' });
+    await agent.post(BUSINESS, dialogId, { text: 'Собери счёт' });
     await store.markDraftsStale(BUSINESS, dialogId);
     const view = await agent.open(BUSINESS, dialogId);
     expect(view.draft?.stale).toBe(true);
@@ -337,6 +356,49 @@ describe('работа с агентом по диалогу', () => {
       draftLineNames: [],
     });
     expect(planned.refund).toMatchObject({ invoiceId: 'paid-1', full: false, names: ['Медовик'] });
+  });
+
+  it('после «передумал» берёт последнюю машину и срок в сутках', () => {
+    const cars = [
+      car('kia-carnival', 'Kia Carnival 2024', '9000.00'),
+      car('toyota-camry', 'Toyota Camry 2024', '7500.00'),
+      car('kia-ceed', 'Kia Ceed 2024', '3400.00'),
+      car('camry-short', 'Toyota Camry, сутки (1–3 дня)', '8000.00'),
+    ];
+    const planned = planDialog({
+      entrepreneurText: 'Пересобери счёт',
+      clientText: 'Хочу взять в прокат Kia Carnival на 5 суток\nЯ передумал\nToyota Camry на 4 дня',
+      catalog: cars,
+      invoices: [],
+      mode: null,
+      receiptRequired: false,
+      receiptContact: '',
+      businessDescription: '',
+      notices: [],
+      draftLineNames: [],
+    });
+    expect(planned.createDraft).toEqual([{ catalogItemId: 'toyota-camry', quantity: '4' }]);
+    expect(planned.matches.map((item) => item.price)).toEqual(['7500.00']);
+  });
+
+  it('реплика предпринимателя заменяет машину, срок остаётся из переписки', () => {
+    const planned = planDialog({
+      entrepreneurText: 'Нужна Toyota Camry',
+      clientText: 'Kia Carnival на 5 суток\nЯ передумал\nToyota Camry на 4 дня',
+      catalog: [
+        car('kia-carnival', 'Kia Carnival 2024', '9000.00'),
+        car('toyota-camry', 'Toyota Camry 2024', '7500.00'),
+      ],
+      invoices: [],
+      mode: null,
+      receiptRequired: false,
+      receiptContact: '',
+      businessDescription: '',
+      notices: [],
+      draftLineNames: [],
+    });
+    expect(planned.createDraft).toEqual([{ catalogItemId: 'toyota-camry', quantity: '4' }]);
+    expect(planned.reply).toContain('Собрал счёт');
   });
 
   it('план спрашивает количество и не подставляет цену из реплики', () => {

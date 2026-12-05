@@ -1,22 +1,17 @@
 <script setup lang="ts">
-import type { AgentSessionView, InvoiceDraftView, InvoiceLineView } from '~/shared/api/invoices'
+import type { AgentSessionView } from '~/shared/api/invoices'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '~/shared/api/client'
 import { fetchDialog, sendDialogMessage } from '~/shared/api/dialogs'
 import {
-  addAgentContext,
-  confirmInvoice,
-  invoiceDraftViewSchema,
   openAgentSession,
   PAYMENT_RECEIVED_TEMPLATE,
   postAgentMessage,
   REFUND_NOTICE_TEMPLATE,
   sendPaymentReceived,
   sendRefundNotice,
-  setAgentMode,
   STALE_DRAFT_TEXT,
   syncInvoice,
-  updateInvoiceDraft,
   YOOKASSA_CONNECT_PATH,
 } from '~/shared/api/invoices'
 import { dialogKey, storeInvoices } from '../model/dialog-cache'
@@ -24,7 +19,6 @@ import { formatAmount, formatCheckedAt, INVOICE_STATUS_LABELS } from '../model/f
 
 const props = defineProps<{
   dialogId: string
-  selectedMessageIds: string[]
 }>()
 
 const emit = defineEmits<{
@@ -41,10 +35,6 @@ const text = ref('')
 const question = ref('')
 const paidTemplate = ref(PAYMENT_RECEIVED_TEMPLATE)
 const refundTemplate = ref(REFUND_NOTICE_TEMPLATE)
-const discount = ref('0.00')
-const description = ref('')
-const receiptContact = ref('')
-const lines = ref<InvoiceLineView[]>([])
 
 const dialog = useQuery({
   queryKey: computed(() => dialogKey(props.dialogId)),
@@ -67,16 +57,6 @@ const refundedInvoice = computed(() => session.value?.invoices.find(invoice => i
 function applySession(next: AgentSessionView) {
   session.value = next
   question.value = next.clientQuestion ?? ''
-  applyDraft(next.draft)
-}
-
-function applyDraft(draft: InvoiceDraftView | null) {
-  if (!draft)
-    return
-  discount.value = draft.discount
-  description.value = draft.description
-  receiptContact.value = draft.receiptContact
-  lines.value = draft.lines.map(line => ({ ...line }))
 }
 
 async function load() {
@@ -101,15 +81,6 @@ watch(() => props.dialogId, () => {
   void load()
 }, { immediate: true })
 
-function draftBody() {
-  return {
-    lines: lines.value,
-    discount: discount.value,
-    description: description.value,
-    receiptContact: receiptContact.value,
-  }
-}
-
 async function withBusy(action: () => Promise<void>) {
   busy.value = true
   actionError.value = ''
@@ -117,13 +88,6 @@ async function withBusy(action: () => Promise<void>) {
     await action()
   }
   catch (error) {
-    if (error instanceof ApiError && error.code === 'payment_failed') {
-      const parsed = invoiceDraftViewSchema.safeParse(error.details.draft)
-      if (parsed.success && session.value) {
-        session.value = { ...session.value, draft: parsed.data }
-        applyDraft(parsed.data)
-      }
-    }
     actionError.value = error instanceof ApiError
       ? error.message
       : 'Не удалось выполнить действие'
@@ -140,52 +104,6 @@ async function tellAgent(message = text.value) {
   await withBusy(async () => {
     applySession(await postAgentMessage(props.dialogId, value))
     text.value = ''
-  })
-}
-
-async function choose(mode: 'new' | 'replace') {
-  await withBusy(async () => {
-    applySession(await setAgentMode(props.dialogId, mode))
-  })
-}
-
-async function saveDraft() {
-  const draft = session.value?.draft
-  if (!draft)
-    return
-  await withBusy(async () => {
-    const updated = await updateInvoiceDraft(draft.id, draftBody())
-    if (session.value) {
-      session.value = {
-        ...session.value,
-        draft: { ...updated, discountHint: session.value.discountHint },
-      }
-    }
-    applyDraft(updated)
-  })
-}
-
-async function sendDraft() {
-  const draft = session.value?.draft
-  if (!draft)
-    return
-  await withBusy(async () => {
-    const updated = await updateInvoiceDraft(draft.id, draftBody())
-    const confirmed = await confirmInvoice(updated.id)
-    actionError.value = confirmed.alreadyConfirmed
-      ? 'Счёт уже создан, повторный платёж не создаётся'
-      : confirmed.deliveryFailure
-        ? 'Клиент не получил сообщение. Передайте ссылку на оплату другим способом.'
-        : ''
-    if (session.value) {
-      const others = session.value.invoices.filter(invoice => invoice.id !== confirmed.invoice.id)
-      session.value = {
-        ...session.value,
-        draft: null,
-        invoices: [...others, confirmed.invoice],
-      }
-    }
-    storeInvoices(queryClient, [confirmed.invoice])
     await queryClient.invalidateQueries({
       queryKey: dialogKey(props.dialogId),
     })
@@ -234,26 +152,6 @@ async function sendRefunded() {
     await queryClient.invalidateQueries({
       queryKey: dialogKey(props.dialogId),
     })
-  })
-}
-
-async function useContext() {
-  await withBusy(async () => {
-    applySession(await addAgentContext(props.dialogId, props.selectedMessageIds))
-  })
-}
-
-function addManualLine() {
-  lines.value.push({
-    catalogItemId: null,
-    name: '',
-    description: '',
-    type: 'service',
-    quantity: '1',
-    price: '',
-    vatRate: 'none',
-    manual: true,
-    amount: '0.00',
   })
 }
 </script>
@@ -315,9 +213,14 @@ function addManualLine() {
         </li>
       </ul>
 
-      <ol aria-label="Сообщения агента" :class="$style.messages">
-        <li v-for="message in session.messages" :key="message.id">
-          {{ message.text }}
+      <ol aria-label="Переписка с агентом" :class="$style.messages">
+        <li
+          v-for="message in session.messages"
+          :key="message.id"
+          :class="[$style.bubble, message.role === 'agent' ? $style.agent : $style.mine]"
+        >
+          <span :class="$style.who">{{ message.role === 'agent' ? 'Агент' : 'Вы' }}</span>
+          <span :class="$style['bubble-text']">{{ message.text }}</span>
         </li>
       </ol>
 
@@ -331,15 +234,6 @@ function addManualLine() {
         {{ session.discountHint }}
       </p>
 
-      <div v-if="session.pendingChoice" :class="$style.actions">
-        <UButton type="button" :disabled="busy" @click="choose('new')">
-          Выставить новый
-        </UButton>
-        <UButton type="button" color="neutral" variant="outline" :disabled="busy" @click="choose('replace')">
-          Заменить
-        </UButton>
-      </div>
-
       <form v-if="session.clientQuestion" :class="$style.block" @submit.prevent="sendQuestion">
         <label :class="$style.label">
           Вопрос клиенту
@@ -350,7 +244,7 @@ function addManualLine() {
         </UButton>
       </form>
 
-      <form v-if="session.draft" :class="$style.draft" @submit.prevent="saveDraft">
+      <section v-if="session.draft" aria-label="Черновик счёта" :class="$style.draft">
         <p v-if="session.draft.stale" role="status" :class="$style.warn">
           {{ STALE_DRAFT_TEXT }}
         </p>
@@ -364,39 +258,19 @@ function addManualLine() {
           {{ session.draft.linkTtlNotice }}
         </p>
         <ul :class="$style.list">
-          <li v-for="(line, index) in lines" :key="`${line.catalogItemId ?? 'manual'}-${index}`" :class="line.manual && $style.manual">
-            <input v-model="line.name" :aria-label="`Название позиции ${index + 1}`" :readonly="!line.manual" :class="$style.field">
+          <li v-for="(line, index) in session.draft.lines" :key="`${line.catalogItemId ?? 'manual'}-${index}`" :class="line.manual && $style.manual">
+            <span>{{ line.name }}</span>
             <span v-if="line.manual">Цена введена вручную</span>
-            <input v-model="line.quantity" inputmode="decimal" :aria-label="`Количество: ${line.name || index + 1}`" :class="$style.field">
-            <input v-model="line.price" inputmode="decimal" :aria-label="`Цена: ${line.name || index + 1}`" :class="$style.field">
+            <span>{{ line.quantity }} × {{ formatAmount(line.price) }}</span>
             <span>{{ line.description }}</span>
           </li>
         </ul>
-        <label :class="$style.label">
-          Скидка, ₽
-          <input v-model="discount" aria-label="Скидка" inputmode="decimal" :class="$style.field">
-        </label>
-        <label :class="$style.label">
-          Описание платежа
-          <textarea v-model="description" aria-label="Описание платежа" maxlength="128" :class="$style.field" />
-        </label>
-        <label v-if="session.draft.receiptRequired" :class="$style.label">
-          Контакт для чека
-          <input v-model="receiptContact" aria-label="Контакт для чека" :class="$style.field">
-        </label>
+        <p v-if="session.draft.discount !== '0.00'">
+          Скидка {{ formatAmount(session.draft.discount) }}
+        </p>
+        <p>{{ session.draft.description }}</p>
         <p>Итого {{ formatAmount(session.draft.amount) }}</p>
-        <div :class="$style.actions">
-          <UButton type="submit" color="neutral" variant="outline" :disabled="busy">
-            Пересчитать
-          </UButton>
-          <button type="button" :disabled="busy" @click="addManualLine">
-            Добавить позицию вручную
-          </button>
-          <UButton type="button" :disabled="busy" @click="sendDraft">
-            Подтвердить и отправить
-          </UButton>
-        </div>
-      </form>
+      </section>
 
       <form v-if="paidInvoice" :class="$style.block" @submit.prevent="sendPaid">
         <label :class="$style.label">
@@ -419,12 +293,12 @@ function addManualLine() {
       </form>
 
       <div :class="$style.composer">
+        <UButton type="button" color="neutral" variant="outline" :disabled="busy" @click="tellAgent('Собери счёт')">
+          Собрать счёт
+        </UButton>
         <UButton type="button" :disabled="busy" @click="tellAgent('Выставить счёт')">
           Выставить счёт
         </UButton>
-        <button type="button" :disabled="busy || selectedMessageIds.length === 0" @click="useContext">
-          Добавить в контекст
-        </button>
         <label :class="$style.label">
           Сообщение агенту
           <textarea v-model="text" aria-label="Сообщение агенту" :class="$style.field" @keydown.enter.exact.prevent="tellAgent()" />
@@ -501,6 +375,38 @@ function addManualLine() {
   padding: 0;
   margin: 0;
   list-style: none;
+}
+
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 85%;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.agent {
+  align-self: flex-start;
+  background: var(--app-bg-muted);
+  border: 1px solid rgb(10 37 64 / 10%);
+}
+
+.mine {
+  align-self: flex-end;
+  background: #eff6ff;
+}
+
+.who {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
+}
+
+.bubble-text {
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .invoice {

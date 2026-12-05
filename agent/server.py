@@ -119,6 +119,10 @@ def make_handler(
                 self._search_catalog(business_id)
                 return
 
+            if method == "POST" and path == "/v1/intent":
+                self._intent(business_id)
+                return
+
             if method == "POST" and path == "/v1/sessions":
                 self._create_session(business_id)
                 return
@@ -231,6 +235,23 @@ def make_handler(
                 return
             self.orchestrator.retriever.set_versions(business_id, versions)
             self._send(200, {"accepted": True})
+
+        def _intent(self, business_id: str) -> None:
+            del business_id
+            body = self._read_json()
+            if body is None:
+                self._send(400, {"code": "invalid_body"})
+                return
+            try:
+                from agent.intent import read_intent
+                parsed = read_intent(body)
+            except Exception:
+                self._send(503, {"code": "intent_unavailable"})
+                return
+            if parsed is None:
+                self._send(503, {"code": "intent_unavailable"})
+                return
+            self._send(200, parsed)
 
         def _search_catalog(self, business_id: str) -> None:
             body = self._read_json()

@@ -86,7 +86,7 @@ describe('agent dialog invoices', () => {
 
     const opened = await owner.post(`/dialogs/${dialogId}/agent/session`);
     expect(opened.status).toBe(200);
-    const drafted = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Выставить счёт' });
+    const drafted = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Собери счёт' });
     expect(drafted.status).toBe(200);
     const lines = drafted.body.draft.lines as { name: string; price: string; quantity: string }[];
     expect(lines).toEqual([
@@ -97,23 +97,23 @@ describe('agent dialog invoices', () => {
     expect(drafted.body.discountHint).toContain('скидк');
     expect(JSON.stringify(drafted.body)).not.toContain('"price":"1.00"');
 
-    const confirmed = await owner.post(`/invoices/${drafted.body.draft.id}/confirm`);
+    const confirmed = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Выставить счёт' });
     expect(confirmed.status).toBe(200);
-    expect(confirmed.body.invoice.status).toBe('pending');
-    expect(confirmed.body.alreadyConfirmed).toBe(false);
+    const invoice = confirmed.body.invoices.find((item: { status: string }) => item.status === 'pending');
+    expect(invoice.status).toBe('pending');
+    expect(confirmed.body.messages.at(-1).text).toContain('Ссылка на оплату');
     expect(telegram.sent).toHaveLength(1);
     expect(telegram.sent[0]?.button?.text).toBe('Оплатить');
     expect(telegram.sent[0]?.text).toContain('5500.00');
 
-    const repeated = await owner.post(`/invoices/${drafted.body.draft.id}/confirm`);
-    expect(repeated.body.alreadyConfirmed).toBe(true);
-    expect(repeated.body.invoice.confirmationUrl).toBe(confirmed.body.invoice.confirmationUrl);
+    const repeated = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Выставить счёт' });
+    expect(repeated.body.messages.at(-1).text).toContain('Выставить новый или заменить');
     expect(telegram.sent).toHaveLength(1);
 
-    const storedUrl = confirmed.body.invoice.confirmationUrl as string;
+    const storedUrl = invoice.confirmationUrl as string;
     const paymentId = storedUrl.slice(storedUrl.lastIndexOf('/') + 1);
     payments.settle(paymentId, 'succeeded');
-    const synced = await owner.post(`/invoices/${confirmed.body.invoice.id}/sync`);
+    const synced = await owner.post(`/invoices/${invoice.id}/sync`);
     expect(synced.status).toBe(200);
     expect(synced.body.status).toBe('paid');
     expect(synced.body.doublePaid).toBe(false);
@@ -123,7 +123,7 @@ describe('agent dialog invoices', () => {
     payments.observeRefund(paymentId, '5500.00');
     const refund = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Проверь возврат' });
     expect(refund.status).toBe(200);
-    expect(refund.body.invoices.find((item: { id: string }) => item.id === confirmed.body.invoice.id).status).toBe('refunded');
+    expect(refund.body.invoices.find((item: { id: string }) => item.id === invoice.id).status).toBe('refunded');
     expect(refund.body.messages.at(-1).text).toContain('полный возврат');
   });
 

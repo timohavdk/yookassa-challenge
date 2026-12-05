@@ -26,12 +26,10 @@ const props = defineProps<{
   dialogId: string
   canReply: boolean
   agentOpen?: boolean
-  selectedMessageIds?: string[]
 }>()
 
 const emit = defineEmits<{
   openAgent: []
-  toggleMessage: [id: string]
 }>()
 
 const queryClient = useQueryClient()
@@ -152,13 +150,6 @@ watch(() => data.value?.messages.length, async () => {
           :key="message.id"
           :class="[$style.message, message.direction === 'out' ? $style.out : $style.in]"
         >
-          <input
-            v-if="agentOpen"
-            type="checkbox"
-            :aria-label="`В контекст агента: ${message.text || message.id}`"
-            :checked="selectedMessageIds?.includes(message.id)"
-            @change="emit('toggleMessage', message.id)"
-          >
           <span v-if="message.media" :class="$style.media">{{ mediaPlaceholder(message) }}</span>
           <span v-if="message.text" :class="$style.text">{{ message.text }}</span>
           <span :class="$style.meta">
