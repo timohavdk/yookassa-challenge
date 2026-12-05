@@ -7,10 +7,12 @@ import { AppConfigModule } from './config/app-config.module';
 import { appConfig } from './config/load-config';
 import { envSchema } from './config/env.schema';
 import { DevMailboxModule } from './dev/dev-mailbox.module';
+import { BotModule } from './bot/bot.module';
 import { BusinessModule } from './business/business.module';
 import { InitAuth1764547200000 } from './migrations/1764547200000-InitAuth';
 import { AgentContext1764633600000 } from './migrations/1764633600000-AgentContext';
 import { DropUnusedContextFields1796256000000 } from './migrations/1796256000000-DropUnusedContextFields';
+import { TelegramBot1796684800000 } from './migrations/1796684800000-TelegramBot';
 import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
@@ -31,11 +33,17 @@ import { OnboardingModule } from './onboarding/onboarding.module';
       url: appConfig.databaseUrl,
       autoLoadEntities: true,
       synchronize: false,
-      migrations: [InitAuth1764547200000, AgentContext1764633600000, DropUnusedContextFields1796256000000],
+      migrations: [
+        InitAuth1764547200000,
+        AgentContext1764633600000,
+        DropUnusedContextFields1796256000000,
+        TelegramBot1796684800000,
+      ],
       migrationsRun: true,
     }),
     AuthModule,
     BusinessModule,
+    BotModule,
     OnboardingModule,
     ...(appConfig.devMailbox ? [DevMailboxModule] : []),
   ],

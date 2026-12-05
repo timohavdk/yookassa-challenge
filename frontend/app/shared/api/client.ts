@@ -7,6 +7,7 @@ export class ApiError extends Error {
   readonly code: string
   readonly retryAfterSeconds?: number
   readonly templateUrl?: string
+  readonly instructionUrl?: string
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.message)
@@ -15,6 +16,7 @@ export class ApiError extends Error {
     this.code = body.code
     this.retryAfterSeconds = body.retryAfterSeconds
     this.templateUrl = body.templateUrl
+    this.instructionUrl = body.instructionUrl
   }
 }
 
@@ -46,6 +48,9 @@ function readErrorBody(payload: unknown): ApiErrorBody {
     retryAfterSeconds,
     templateUrl: typeof record.templateUrl === 'string'
       ? record.templateUrl
+      : undefined,
+    instructionUrl: typeof record.instructionUrl === 'string'
+      ? record.instructionUrl
       : undefined,
   }
 }

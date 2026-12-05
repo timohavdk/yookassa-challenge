@@ -33,6 +33,16 @@ export interface ApiMock {
   lastSave: Record<string, unknown> | null
   sseCalls: number
   sseGate: Promise<void>
+  botStatus: 'empty' | 'connected' | 'disconnected'
+  botVerifyStatus: number
+  botVerifyCode: string
+  botConnectStatus: number
+  verifyCalls: number
+  connectCalls: number
+  disconnectCalls: number
+  lastConnect: Record<string, unknown> | null
+  lastToken: string
+  botGreeting: string
 }
 
 export function createApiMock(): ApiMock {
@@ -58,6 +68,16 @@ export function createApiMock(): ApiMock {
     lastSave: null,
     sseCalls: 0,
     sseGate: Promise.resolve(),
+    botStatus: 'empty',
+    botVerifyStatus: 200,
+    botVerifyCode: 'bot_taken',
+    botConnectStatus: 200,
+    verifyCalls: 0,
+    connectCalls: 0,
+    disconnectCalls: 0,
+    lastConnect: null,
+    lastToken: '',
+    botGreeting: '',
   }
 }
 
@@ -65,6 +85,31 @@ function sessionUser(mock: ApiMock) {
   return {
     email: 'owner@shop.ru',
     onboardingCompleted: mock.onboardingCompleted,
+  }
+}
+
+function botPayload(mock: ApiMock) {
+  if (mock.botStatus === 'empty') {
+    return {
+      status: 'empty',
+      telegramBotId: null,
+      name: '',
+      username: '',
+      link: '',
+      greeting: '',
+      tokenMask: '',
+    }
+  }
+  return {
+    status: mock.botStatus,
+    telegramBotId: '9001',
+    name: 'Север',
+    username: 'sever_bot',
+    link: 'https://t.me/sever_bot',
+    greeting: mock.botGreeting,
+    tokenMask: mock.botStatus === 'connected'
+      ? '9001:AA****wxyz'
+      : '',
   }
 }
 
@@ -92,7 +137,7 @@ export async function installApi(page: Page, mock: ApiMock) {
         headers: {
           'access-control-allow-origin': origin,
           'access-control-allow-credentials': 'true',
-          'access-control-allow-methods': 'GET,POST,PUT,OPTIONS',
+          'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
           'access-control-allow-headers': 'content-type,accept',
         },
       })
@@ -244,6 +289,63 @@ export async function installApi(page: Page, mock: ApiMock) {
         completed: false,
         steps: mock.onboardingSteps,
       })
+      return
+    }
+
+    if (method === 'GET' && path === '/bot') {
+      await fulfill(route, 200, botPayload(mock))
+      return
+    }
+
+    if (method === 'POST' && path === '/bot/verify') {
+      mock.verifyCalls += 1
+      mock.lastToken = String(body.token ?? '')
+      if (mock.botVerifyStatus === 422) {
+        await fulfill(route, 422, {
+          code: 'invalid_token',
+          message: 'Токен недействителен',
+          instructionUrl: 'https://t.me/BotFather',
+        })
+        return
+      }
+      if (mock.botVerifyStatus === 409) {
+        await fulfill(route, 409, {
+          code: mock.botVerifyCode,
+          message: mock.botVerifyCode === 'bot_taken'
+            ? 'Этот бот уже подключён к другому аккаунту'
+            : 'Заменить бота на другого нельзя',
+        })
+        return
+      }
+      await fulfill(route, 200, {
+        telegramBotId: '9001',
+        name: 'Север',
+        username: 'sever_bot',
+        link: 'https://t.me/sever_bot',
+      })
+      return
+    }
+
+    if (method === 'POST' && path === '/bot') {
+      mock.connectCalls += 1
+      mock.lastConnect = body
+      if (mock.botConnectStatus !== 200) {
+        await fulfill(route, mock.botConnectStatus, {
+          code: 'webhook_failed',
+          message: 'Не удалось зарегистрировать webhook в Telegram',
+        })
+        return
+      }
+      mock.botStatus = 'connected'
+      mock.botGreeting = String(body.greeting ?? '')
+      await fulfill(route, 200, botPayload(mock))
+      return
+    }
+
+    if (method === 'DELETE' && path === '/bot') {
+      mock.disconnectCalls += 1
+      mock.botStatus = 'disconnected'
+      await fulfill(route, 200, botPayload(mock))
       return
     }
 

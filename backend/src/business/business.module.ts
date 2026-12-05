@@ -50,6 +50,6 @@ import { ReadyContextQuery } from './ready-context.query';
     { provide: INDEXING_QUEUE, useExisting: IndexingQueue },
     { provide: CONTEXT_PUBLISHER, useExisting: HttpAgentContextPublisher },
   ],
-  exports: [ReadyContextQuery],
+  exports: [ReadyContextQuery, BusinessLookup],
 })
 export class BusinessModule {}

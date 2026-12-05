@@ -42,6 +42,10 @@ describe('agent context', () => {
   beforeEach(async () => {
     await app.get(DataSource).query(`
       TRUNCATE TABLE
+        dialog_messages,
+        telegram_updates,
+        dialogs,
+        telegram_bots,
         context_chunks,
         catalog_items,
         issued_invoice_lines,
