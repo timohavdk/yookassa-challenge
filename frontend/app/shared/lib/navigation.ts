@@ -59,7 +59,7 @@ export const appNav: AppNavEntry[] = [
     children: [
       { label: 'Контекст агента', to: '/settings/agent' },
       { label: 'Чат-бот', to: '/connect/telegram' },
-      { label: 'ЮKassa', to: '/connect/yookassa', later: true },
+      { label: 'ЮKassa', to: '/connect/yookassa' },
     ],
   },
 ]

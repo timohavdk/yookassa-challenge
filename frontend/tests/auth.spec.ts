@@ -142,8 +142,8 @@ test('онбординг показывает статус шагов', async ({
   await expect(steps.getByRole('link', { name: 'Чат-бот' })).toBeVisible()
   await expect(steps.getByRole('link', { name: 'Подключение ЮKassa' })).toBeVisible()
   await expect(steps.getByText('Готово')).toHaveCount(1)
-  await expect(steps.getByText('Не сделано')).toHaveCount(1)
-  await expect(steps.getByText('Будет в дальнейшем')).toHaveCount(1)
+  await expect(steps.getByText('Не сделано')).toHaveCount(2)
+  await expect(steps.getByText('Будет в дальнейшем')).toHaveCount(0)
   await expect(page.getByText('Контекст бизнеса')).toHaveCount(0)
 })
 

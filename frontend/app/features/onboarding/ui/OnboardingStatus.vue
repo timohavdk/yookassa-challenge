@@ -19,7 +19,7 @@ const steps = [
     id: 'yookassa',
     label: 'Подключение ЮKassa',
     to: '/connect/yookassa',
-    later: true,
+    later: false,
   },
 ] as const
 

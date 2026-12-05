@@ -9,9 +9,8 @@ import { AGENT_CATALOG, CATALOG_SOURCE, ReadyCatalogSource } from './application
 import { DialogInvoiceQuery, MarkDraftsStale } from './application/dialog-invoice-query';
 import { INVOICE_STORE } from './application/invoice-repository';
 import { PAYMENT_GATEWAY } from './application/payment-gateway';
-import { YOOKASSA_READINESS } from './application/yookassa-readiness';
+import { YooKassaModule } from '../yookassa/yookassa.module';
 import { InvoicesController } from './http/invoices.controller';
-import { DisconnectedYooKassa } from './infrastructure/disconnected-yookassa';
 import { HttpAgentCatalog } from './infrastructure/http-agent-catalog';
 import { LocalPaymentGateway } from './infrastructure/local-payment-gateway';
 import { AgentMessageOrm } from './infrastructure/persistence/agent-message.orm-entity';
@@ -27,6 +26,7 @@ import { TypeOrmInvoiceStore } from './infrastructure/typeorm-invoice-store';
     AuthModule,
     BusinessModule,
     forwardRef(() => BotModule),
+    YooKassaModule,
     TypeOrmModule.forFeature([
       InvoiceOrm,
       InvoiceLineOrm,
@@ -45,14 +45,12 @@ import { TypeOrmInvoiceStore } from './infrastructure/typeorm-invoice-store';
     MarkDraftsStale,
     TypeOrmInvoiceStore,
     LocalPaymentGateway,
-    DisconnectedYooKassa,
     HttpAgentCatalog,
     { provide: INVOICE_STORE, useExisting: TypeOrmInvoiceStore },
     { provide: PAYMENT_GATEWAY, useExisting: LocalPaymentGateway },
-    { provide: YOOKASSA_READINESS, useExisting: DisconnectedYooKassa },
     { provide: CATALOG_SOURCE, useExisting: ReadyCatalogSource },
     { provide: AGENT_CATALOG, useExisting: HttpAgentCatalog },
   ],
-  exports: [DialogInvoiceQuery, MarkDraftsStale, LocalPaymentGateway, YOOKASSA_READINESS],
+  exports: [DialogInvoiceQuery, MarkDraftsStale, LocalPaymentGateway, YooKassaModule],
 })
 export class InvoicesModule {}

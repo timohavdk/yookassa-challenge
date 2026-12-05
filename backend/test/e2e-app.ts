@@ -6,17 +6,20 @@ import { AppModule } from '../src/app.module';
 import { TELEGRAM_CLIENT, TelegramClient } from '../src/bot/application/telegram-client';
 import { configureApp } from '../src/configure-app';
 import { YOOKASSA_READINESS, YooKassaReadiness } from '../src/invoices/application/yookassa-readiness';
+import { YOOKASSA_API, YooKassaApi } from '../src/yookassa/application/yookassa-api';
 
 export const PASSWORD = 'secret12';
 
 export async function createTelegramApp(
   telegram: TelegramClient,
   yookassa?: YooKassaReadiness,
+  yookassaApi?: YooKassaApi,
 ): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(TELEGRAM_CLIENT)
     .useValue(telegram);
   if (yookassa) builder.overrideProvider(YOOKASSA_READINESS).useValue(yookassa);
+  if (yookassaApi) builder.overrideProvider(YOOKASSA_API).useValue(yookassaApi);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
@@ -37,6 +40,7 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
       telegram_updates,
       dialogs,
       telegram_bots,
+      yookassa_connections,
       context_chunks,
       catalog_items,
       issued_invoice_lines,

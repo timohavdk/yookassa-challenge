@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import type { AppNavGroup } from '~/shared/lib/navigation'
+import { useQuery } from '@tanstack/vue-query'
+import { fetchYooKassa, YOOKASSA_DISCONNECTED_MESSAGE, YOOKASSA_QUERY_KEY } from '~/shared/api/yookassa'
+import { useYooKassaEvents } from '~/features/yookassa/model/useYooKassaEvents'
 import { appNav, isNavGroup } from '~/shared/lib/navigation'
 
 const route = useRoute()
+const { data: yookassa } = useQuery({
+  queryKey: YOOKASSA_QUERY_KEY,
+  queryFn: fetchYooKassa,
+})
+useYooKassaEvents()
 
 function groupCurrent(item: AppNavGroup) {
   return item.children.some(child => child.to === route.path)
@@ -43,6 +51,9 @@ function groupCurrent(item: AppNavGroup) {
       </nav>
     </aside>
     <div :class="$style.body">
+      <p v-if="yookassa?.status === 'disconnected'" role="alert" :class="$style.banner">
+        {{ YOOKASSA_DISCONNECTED_MESSAGE }}
+      </p>
       <header :class="$style.header">
         <UserMenu />
       </header>
@@ -150,6 +161,13 @@ function groupCurrent(item: AppNavGroup) {
 .body {
   flex: 1;
   min-width: 0;
+}
+
+.banner {
+  margin: 0;
+  padding: 12px 24px;
+  color: #0a2540;
+  background: #ff9500;
 }
 
 .header {

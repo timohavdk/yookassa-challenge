@@ -87,6 +87,17 @@ export interface ApiMock {
   lastConnect: Record<string, unknown> | null
   lastToken: string
   botGreeting: string
+  yookassaStatus: 'empty' | 'connected' | 'disconnected'
+  yookassaVerifyStatus: number
+  yookassaVerifyCode: string
+  yookassaShopId: string
+  yookassaShopName: string
+  yookassaMode: 'test' | 'live'
+  yookassaReceipts: boolean
+  yookassaVerifyCalls: number
+  yookassaSaveCalls: number
+  lastYooKassaSecret: string
+  lastYooKassa: Record<string, unknown> | null
   dialogs: DialogMock[]
   readCalls: string[]
   sentMessages: { dialogId: string, text: string }[]
@@ -146,6 +157,17 @@ export function createApiMock(): ApiMock {
     lastConnect: null,
     lastToken: '',
     botGreeting: '',
+    yookassaStatus: 'empty',
+    yookassaVerifyStatus: 200,
+    yookassaVerifyCode: 'shop_change_forbidden',
+    yookassaShopId: '123456',
+    yookassaShopName: 'Пекарня Север',
+    yookassaMode: 'test',
+    yookassaReceipts: true,
+    yookassaVerifyCalls: 0,
+    yookassaSaveCalls: 0,
+    lastYooKassaSecret: '',
+    lastYooKassa: null,
     dialogs: [],
     readCalls: [],
     sentMessages: [],
@@ -252,6 +274,27 @@ function botPayload(mock: ApiMock) {
     tokenMask: mock.botStatus === 'connected'
       ? '9001:AA****wxyz'
       : '',
+  }
+}
+
+function yooKassaPayload(mock: ApiMock) {
+  if (mock.yookassaStatus === 'empty') {
+    return {
+      status: 'empty',
+      shopId: null,
+      shopName: '',
+      mode: null,
+      receiptsEnabled: false,
+      secretKeyMask: '',
+    }
+  }
+  return {
+    status: mock.yookassaStatus,
+    shopId: mock.yookassaShopId,
+    shopName: mock.yookassaShopName,
+    mode: mock.yookassaMode,
+    receiptsEnabled: mock.yookassaReceipts,
+    secretKeyMask: 'test****1234',
   }
 }
 
@@ -488,6 +531,67 @@ export async function installApi(page: Page, mock: ApiMock) {
       mock.disconnectCalls += 1
       mock.botStatus = 'disconnected'
       await fulfill(route, 200, botPayload(mock))
+      return
+    }
+
+    if (method === 'GET' && path === '/yookassa/events') {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache',
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+        },
+        body: 'retry: 3600000\n\n',
+      })
+      return
+    }
+
+    if (method === 'GET' && path === '/yookassa') {
+      await fulfill(route, 200, yooKassaPayload(mock))
+      return
+    }
+
+    if (method === 'POST' && path === '/yookassa/verify') {
+      mock.yookassaVerifyCalls += 1
+      mock.lastYooKassaSecret = String(body.secretKey ?? '')
+      mock.lastYooKassa = body
+      if (mock.yookassaVerifyStatus === 422) {
+        await fulfill(route, 422, {
+          code: 'invalid_key',
+          message: 'Секретный ключ недействителен',
+          instructionUrl: 'https://yookassa.ru/my/merchant/integration/api-keys',
+        })
+        return
+      }
+      if (mock.yookassaVerifyStatus === 409) {
+        await fulfill(route, 409, {
+          code: mock.yookassaVerifyCode,
+          message: 'Сменить магазин нельзя',
+        })
+        return
+      }
+      await fulfill(route, 200, {
+        shopId: String(body.shopId ?? mock.yookassaShopId),
+        shopName: mock.yookassaShopName,
+        mode: body.mode === 'live' ? 'live' : 'test',
+        receiptsEnabled: mock.yookassaReceipts,
+        receiptsNotice: mock.yookassaReceipts
+          ? 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.'
+          : null,
+      })
+      return
+    }
+
+    if (method === 'POST' && path === '/yookassa') {
+      mock.yookassaSaveCalls += 1
+      mock.lastYooKassaSecret = String(body.secretKey ?? '')
+      mock.lastYooKassa = body
+      mock.yookassaStatus = 'connected'
+      mock.yookassaShopId = String(body.shopId ?? mock.yookassaShopId)
+      mock.yookassaMode = body.mode === 'live' ? 'live' : 'test'
+      await fulfill(route, 200, yooKassaPayload(mock))
       return
     }
 

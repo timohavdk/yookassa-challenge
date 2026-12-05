@@ -15,6 +15,8 @@ import { DropUnusedContextFields1796256000000 } from './migrations/1796256000000
 import { TelegramBot1796684800000 } from './migrations/1796684800000-TelegramBot';
 import { ClientDialogs1796771200000 } from './migrations/1796771200000-ClientDialogs';
 import { Invoices1796944000000 } from './migrations/1796944000000-Invoices';
+import { YooKassaConnection1797120000000 } from './migrations/1797120000000-YooKassaConnection';
+import { YooKassaConnectionShape1797206400000 } from './migrations/1797206400000-YooKassaConnectionShape';
 import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
@@ -42,6 +44,8 @@ import { OnboardingModule } from './onboarding/onboarding.module';
         TelegramBot1796684800000,
         ClientDialogs1796771200000,
         Invoices1796944000000,
+        YooKassaConnection1797120000000,
+        YooKassaConnectionShape1797206400000,
       ],
       migrationsRun: true,
     }),

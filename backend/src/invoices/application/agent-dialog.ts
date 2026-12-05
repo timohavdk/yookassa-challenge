@@ -204,6 +204,7 @@ export class AgentDialog {
   }
 
   async syncAll(businessId: string): Promise<SyncInvoicesResponse> {
+    await this.yookassa.forBusiness(businessId);
     const invoices = await this.store.listByBusiness(businessId);
     for (const invoice of invoices) await this.refresh(invoice);
     const fresh = await this.store.listByBusiness(businessId);
@@ -211,6 +212,7 @@ export class AgentDialog {
   }
 
   async syncDialog(businessId: string, dialogId: string): Promise<SyncInvoicesResponse> {
+    await this.yookassa.forBusiness(businessId);
     await requireOwnDialog(this.dialogs, businessId, dialogId);
     const invoices = await this.store.listByDialog(businessId, dialogId);
     for (const invoice of invoices) await this.refresh(invoice);
@@ -219,6 +221,7 @@ export class AgentDialog {
   }
 
   async syncOne(businessId: string, invoiceId: string): Promise<DialogInvoiceView> {
+    await this.yookassa.forBusiness(businessId);
     const invoice = await this.findOwnInvoice(businessId, invoiceId);
     await this.refresh(invoice);
     const fresh = await this.store.findInvoice(businessId, invoiceId);
