@@ -11,6 +11,11 @@ export class YooKassaConnectionShape1797206400000 implements MigrationInterface 
   name = 'YooKassaConnectionShape1797206400000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    const rows: { column_name: string }[] = await queryRunner.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'yookassa_connections' AND column_name = 'secretCiphertext'
+    `);
+    if (Array.isArray(rows) && rows.length > 0) return;
     await queryRunner.query(`DROP TABLE IF EXISTS "yookassa_connections"`);
     await queryRunner.query(`
       CREATE TABLE "yookassa_connections" (

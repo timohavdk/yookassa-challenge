@@ -197,8 +197,8 @@ test('онбординг ведёт в разделы и не содержит �
   await expect(sections.getByRole('link', { name: 'Чаты' })).toBeVisible()
   await expect(sections.getByText('Настройки')).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Контекст агента', exact: true })).toBeVisible()
-  await expect(sections.getByRole('link', { name: 'ЮKassa' })).toBeVisible()
-  await expect(sections.getByRole('link', { name: 'ЮKassa' })).not.toContainText('Скоро')
+  await expect(sections.getByRole('link', { name: 'Платежи' })).toBeVisible()
+  await expect(sections.getByRole('link', { name: 'Платежи' })).not.toContainText('Скоро')
   await expect(sections.getByRole('link', { name: 'Чат-бот', exact: true })).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Чат-бот', exact: true })).not.toContainText('Скоро')
 

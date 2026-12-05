@@ -28,14 +28,10 @@ export const MODE_MISMATCH_CODE = 'mode_mismatch';
 export const MODE_MISMATCH_MESSAGE = 'Режим не совпадает с магазином ЮKassa';
 export const SHOP_CHANGE_CODE = 'shop_change_forbidden';
 export const SHOP_CHANGE_MESSAGE = 'Сменить магазин нельзя';
-export const MODE_CHANGE_CODE = 'mode_change_forbidden';
-export const MODE_CHANGE_MESSAGE = 'Переключить тестовый и боевой режим нельзя';
 export const SHOP_DISABLED_CODE = 'shop_disabled';
 export const SHOP_DISABLED_MESSAGE = 'Магазин ЮKassa отключён';
 export const YOOKASSA_UNAVAILABLE_CODE = 'yookassa_unavailable';
 export const YOOKASSA_UNAVAILABLE_MESSAGE = 'ЮKassa не ответила';
-export const YOOKASSA_CONNECTED_MESSAGE = 'ЮKassa подключена';
-export const YOOKASSA_DISCONNECTED_MESSAGE = 'ЮKassa отключена';
 export const RECEIPTS_NOTICE = 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.';
 
 export const YOOKASSA_CHANGED_EVENT = 'yookassa-changed';

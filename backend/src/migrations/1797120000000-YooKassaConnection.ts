@@ -13,8 +13,9 @@ export class YooKassaConnection1797120000000 implements MigrationInterface {
   name = 'YooKassaConnection1797120000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`DROP TABLE IF EXISTS "yookassa_connections"`);
     await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS "yookassa_connections" (
+      CREATE TABLE "yookassa_connections" (
         "id" uuid NOT NULL,
         "businessId" uuid NOT NULL,
         "shopId" character varying NOT NULL,

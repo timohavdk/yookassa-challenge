@@ -5,6 +5,7 @@ export const YOOKASSA_INSTRUCTION_URL = 'https://yookassa.ru/my/merchant/integra
 export const YOOKASSA_QUERY_KEY = ['yookassa'] as const
 export const YOOKASSA_CHANGED_EVENT = 'yookassa-changed'
 export const YOOKASSA_EVENTS_PATH = '/yookassa/events'
+export const YOOKASSA_CONNECTED_MESSAGE = 'ЮKassa подключена'
 export const YOOKASSA_DISCONNECTED_MESSAGE = 'ЮKassa отключена'
 export const RECEIPTS_NOTICE = 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.'
 

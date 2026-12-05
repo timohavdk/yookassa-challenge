@@ -3,7 +3,7 @@ import { SecretBox } from '../../bot/domain/secret-box';
 import { VerifyYooKassaResponse } from '../contract';
 import { presentProfile } from './present-yookassa';
 import { readCredentials } from './read-credentials';
-import { assertSameShop, connectedShop, loadProfile } from './shop-connection';
+import { loadProfile, storeConnectedShop } from './shop-connection';
 import { YOOKASSA_API, YooKassaApi } from './yookassa-api';
 import { YooKassaEvents } from './yookassa-events';
 import { YOOKASSA_REPOSITORY, YooKassaRepository } from './yookassa-repository';
@@ -22,9 +22,15 @@ export class VerifyYooKassa {
     const profile = await loadProfile(this.api, input);
     const existing = await this.shops.findByBusinessId(businessId);
     if (existing) {
-      assertSameShop(existing, profile);
-      await this.shops.save(connectedShop(existing, businessId, input.secretKey, profile, this.secrets));
-      this.events.publish(businessId, { status: 'connected' });
+      await storeConnectedShop(
+        this.shops,
+        this.secrets,
+        this.events,
+        businessId,
+        input.secretKey,
+        profile,
+        existing,
+      );
     }
     return presentProfile(profile);
   }

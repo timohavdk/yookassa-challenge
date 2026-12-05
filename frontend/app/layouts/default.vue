@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { AppNavGroup } from '~/shared/lib/navigation'
 import { useQuery } from '@tanstack/vue-query'
-import { fetchYooKassa, YOOKASSA_DISCONNECTED_MESSAGE, YOOKASSA_QUERY_KEY } from '~/shared/api/yookassa'
 import { useYooKassaEvents } from '~/features/yookassa/model/useYooKassaEvents'
+import { fetchYooKassa, YOOKASSA_DISCONNECTED_MESSAGE, YOOKASSA_QUERY_KEY } from '~/shared/api/yookassa'
 import { appNav, isNavGroup } from '~/shared/lib/navigation'
 
 const route = useRoute()

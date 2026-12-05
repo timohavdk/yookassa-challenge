@@ -575,7 +575,9 @@ export async function installApi(page: Page, mock: ApiMock) {
       await fulfill(route, 200, {
         shopId: String(body.shopId ?? mock.yookassaShopId),
         shopName: mock.yookassaShopName,
-        mode: body.mode === 'live' ? 'live' : 'test',
+        mode: body.mode === 'live'
+          ? 'live'
+          : 'test',
         receiptsEnabled: mock.yookassaReceipts,
         receiptsNotice: mock.yookassaReceipts
           ? 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.'
@@ -590,7 +592,9 @@ export async function installApi(page: Page, mock: ApiMock) {
       mock.lastYooKassa = body
       mock.yookassaStatus = 'connected'
       mock.yookassaShopId = String(body.shopId ?? mock.yookassaShopId)
-      mock.yookassaMode = body.mode === 'live' ? 'live' : 'test'
+      mock.yookassaMode = body.mode === 'live'
+        ? 'live'
+        : 'test'
       await fulfill(route, 200, yooKassaPayload(mock))
       return
     }

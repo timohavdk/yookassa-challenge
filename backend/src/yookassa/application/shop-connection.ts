@@ -1,11 +1,9 @@
 import { randomUUID } from 'crypto';
-import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../../bot/domain/secret-box';
+import { ApiException } from '../../common/api.exception';
 import {
   INVALID_KEY_CODE,
   INVALID_KEY_MESSAGE,
-  MODE_CHANGE_CODE,
-  MODE_CHANGE_MESSAGE,
   MODE_MISMATCH_CODE,
   MODE_MISMATCH_MESSAGE,
   SHOP_CHANGE_CODE,
@@ -25,7 +23,8 @@ import {
   YooKassaShopDisabled,
   YooKassaUnauthorized,
 } from './yookassa-api';
-import { StoredYooKassaShop } from './yookassa-repository';
+import { YooKassaEvents } from './yookassa-events';
+import { StoredYooKassaShop, YooKassaRepository } from './yookassa-repository';
 
 export async function loadProfile(api: YooKassaApi, input: VerifyYooKassaRequest): Promise<ShopProfile> {
   let profile: ShopProfile;
@@ -60,13 +59,10 @@ export async function loadProfile(api: YooKassaApi, input: VerifyYooKassaRequest
   return profile;
 }
 
-/** Один магазин на аккаунт. Другой shopId или другой режим не записываются. */
+/** Другой shopId не записывается: в MVP магазин один и его нельзя сменить. */
 export function assertSameShop(existing: StoredYooKassaShop, profile: ShopProfile): void {
   if (existing.shopId !== profile.shopId) {
     throw new ApiException(409, SHOP_CHANGE_CODE, SHOP_CHANGE_MESSAGE);
-  }
-  if (existing.mode !== profile.mode) {
-    throw new ApiException(409, MODE_CHANGE_CODE, MODE_CHANGE_MESSAGE);
   }
 }
 
@@ -90,4 +86,21 @@ export function connectedShop(
     connectedAt: new Date(),
     disconnectedAt: null,
   };
+}
+
+/** Общая запись проверенного магазина для проверки повторного ключа и для «Сохранить». */
+export async function storeConnectedShop(
+  shops: YooKassaRepository,
+  secrets: SecretBox,
+  events: YooKassaEvents,
+  businessId: string,
+  secretKey: string,
+  profile: ShopProfile,
+  existing: StoredYooKassaShop | null,
+): Promise<StoredYooKassaShop> {
+  if (existing) assertSameShop(existing, profile);
+  const saved = connectedShop(existing, businessId, secretKey, profile, secrets);
+  await shops.save(saved);
+  events.publish(businessId, { status: 'connected' });
+  return saved;
 }

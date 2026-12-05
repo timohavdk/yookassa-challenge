@@ -3,12 +3,14 @@ import type { ShopMode, VerifyYooKassaResponse, YooKassaView } from '~/shared/ap
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '~/shared/api/client'
 import {
-  YOOKASSA_INSTRUCTION_URL,
-  YOOKASSA_QUERY_KEY,
   fetchYooKassa,
+  RECEIPTS_NOTICE,
   saveYooKassa,
   verifyYooKassa,
   verifyYooKassaRequestSchema,
+  YOOKASSA_CONNECTED_MESSAGE,
+  YOOKASSA_INSTRUCTION_URL,
+  YOOKASSA_QUERY_KEY,
 } from '~/shared/api/yookassa'
 
 const queryClient = useQueryClient()
@@ -25,7 +27,9 @@ const { data, isPending, isError } = useQuery({
   queryFn: fetchYooKassa,
 })
 
-const modeLabel = computed(() => data.value?.mode === 'live' ? 'Боевой магазин' : 'Тестовый магазин')
+const modeLabel = computed(() => data.value?.mode === 'live'
+  ? 'Боевой магазин'
+  : 'Тестовый магазин')
 const verifyDisabled = computed(() => {
   if (pending.value)
     return true
@@ -41,7 +45,9 @@ watch([shopId, secretKey, mode], () => {
 
 function publish(view: YooKassaView) {
   queryClient.setQueryData(YOOKASSA_QUERY_KEY, view)
-  void queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
+  void queryClient.invalidateQueries({
+    queryKey: ['onboarding-status'],
+  })
 }
 
 function requestBody() {
@@ -67,7 +73,7 @@ function fail(error: unknown) {
     && (error.code === 'invalid_key' || error.code === 'mode_mismatch' || error.code === 'shop_disabled')
 }
 
-async function onVerify() {
+async function submit(action: 'verify' | 'save') {
   formError.value = ''
   showInstructionLink.value = false
   const parsed = verifyYooKassaRequestSchema.safeParse(requestBody())
@@ -77,35 +83,20 @@ async function onVerify() {
   }
   pending.value = true
   try {
-    verified.value = await verifyYooKassa(parsed.data)
-    if (data.value?.status === 'disconnected' || data.value?.status === 'connected')
-      publish(await fetchYooKassa())
-  }
-  catch (error) {
-    verified.value = null
-    fail(error)
-  }
-  finally {
-    pending.value = false
-  }
-}
-
-async function onSave() {
-  formError.value = ''
-  showInstructionLink.value = false
-  const parsed = verifyYooKassaRequestSchema.safeParse(requestBody())
-  if (!parsed.success) {
-    formError.value = parsed.error.issues[0]?.message ?? 'Укажите секретный ключ'
-    return
-  }
-  pending.value = true
-  try {
+    if (action === 'verify') {
+      verified.value = await verifyYooKassa(parsed.data)
+      if (data.value?.status === 'disconnected' || data.value?.status === 'connected')
+        publish(await fetchYooKassa())
+      return
+    }
     const view = await saveYooKassa(parsed.data)
     secretKey.value = ''
     verified.value = null
     publish(view)
   }
   catch (error) {
+    if (action === 'verify')
+      verified.value = null
     fail(error)
   }
   finally {
@@ -129,7 +120,7 @@ async function onSave() {
 
     <template v-else-if="data?.status === 'connected'">
       <p :class="$style.ok" role="status">
-        ЮKassa подключена
+        {{ YOOKASSA_CONNECTED_MESSAGE }}
       </p>
       <p :class="$style.lead">
         {{ data.shopName }} (shopId {{ data.shopId }}, {{ modeLabel }})
@@ -138,7 +129,7 @@ async function onSave() {
         Ключ: {{ data.secretKeyMask }}. Полный ключ не показывается.
       </p>
       <p v-if="data.receiptsEnabled" :class="$style.note">
-        Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.
+        {{ RECEIPTS_NOTICE }}
       </p>
       <p :class="$style.note">
         Подключение не меняет настройки магазина в ЮKassa, в том числе HTTP-уведомления.
@@ -175,7 +166,7 @@ async function onSave() {
         <a v-if="showInstructionLink" href="#instruction">инструкция</a>
       </p>
 
-      <form :class="$style.block" @submit.prevent="onVerify">
+      <form :class="$style.block" @submit.prevent="submit('verify')">
         <fieldset v-if="data?.status !== 'disconnected'" :class="$style.modes">
           <legend :class="$style.legend">
             Режим магазина
@@ -216,7 +207,7 @@ async function onSave() {
         </UButton>
       </form>
 
-      <form v-if="verified" :class="$style.block" @submit.prevent="onSave">
+      <form v-if="verified" :class="$style.block" @submit.prevent="submit('save')">
         <p :class="$style.ok" role="status">
           {{ verified.shopName }}
         </p>

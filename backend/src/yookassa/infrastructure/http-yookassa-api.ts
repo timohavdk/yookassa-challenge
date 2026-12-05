@@ -26,7 +26,7 @@ export class HttpYooKassaApi implements YooKassaApi {
     } catch {
       throw new YooKassaCallFailed();
     }
-    if (response.status === 401 || response.status === 403) throw new YooKassaUnauthorized();
+    if (response.status === 401) throw new YooKassaUnauthorized();
     if (!response.ok) throw new YooKassaCallFailed();
     let payload: unknown;
     try {

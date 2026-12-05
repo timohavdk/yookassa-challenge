@@ -22,7 +22,9 @@ export function useYooKassaEvents() {
       if (!readEvent((event as MessageEvent<string>).data))
         return
       void queryClient.invalidateQueries({ queryKey: YOOKASSA_QUERY_KEY })
-      void queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['onboarding-status'],
+      })
     })
   })
 
