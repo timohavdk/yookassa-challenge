@@ -24,7 +24,7 @@
 
 - Frontend: Vue, Nuxt, NuxtUI, Tanstack Query, VueUse, Zod, Pinia, Typescript, CSS modules
 - Backend: Typescript, NestJS, TypeORM
-- Agents: Python, smolagent, litellm, DeepSeek-V4
+- Agents: Python, smolagent, Yandex Cloud Responses API, RAG
 - Database: Postgress
 
 ## Структура

@@ -2,7 +2,7 @@
 
 ## Стек
 
-Python, smolagent, litellm, DeepSeek-V4, RAG
+Python, smolagent, Yandex Cloud Responses API, RAG
 
 ## Системный промпт
 

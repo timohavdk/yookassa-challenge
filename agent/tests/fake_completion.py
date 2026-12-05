@@ -1,8 +1,10 @@
-"""Граница модели для тестов: litellm.completion не ходит в DeepSeek."""
+"""Граница модели для тестов: create_response не ходит в Yandex Cloud."""
 
 from __future__ import annotations
 
 from typing import Any
+
+import agent.llm as llm
 
 CALLS: list[dict[str, Any]] = []
 
@@ -12,29 +14,17 @@ class _Obj:
         self.__dict__.update(kwargs)
 
 
-def fake_completion(**kwargs: Any) -> _Obj:
-    CALLS.append(kwargs)
-    message = _Obj(
-        role="assistant",
-        content=None,
-        tool_calls=[
-            {
-                "id": "call-final",
-                "type": "function",
-                "function": {
-                    "name": "final_answer",
-                    "arguments": {"answer": "принято"},
-                },
-            }
-        ],
-    )
-    return _Obj(
-        choices=[_Obj(message=message)],
-        usage=_Obj(prompt_tokens=1, completion_tokens=1),
-    )
+def fake_response(**kwargs: Any) -> _Obj:
+    recorded = {key: value for key, value in kwargs.items() if key != "tools"}
+    CALLS.append(recorded)
+    return _Obj(output_text="принято", output=[])
 
 
-def install_fake_completion(litellm_module: Any) -> Any:
-    original = litellm_module.completion
-    litellm_module.completion = fake_completion
+def install_fake_completion(_module: Any = None) -> Any:
+    original = llm.create_response
+    llm.create_response = fake_response
     return original
+
+
+def restore_completion(original: Any) -> None:
+    llm.create_response = original

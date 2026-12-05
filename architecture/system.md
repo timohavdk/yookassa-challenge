@@ -1,6 +1,6 @@
 # Архитектура системы
 
-Диаграммы построены по [use-cases.md](../use-cases.md) и [architecture.md](architecture.md). Стек: Nuxt (frontend), NestJS + TypeORM (backend), Python + smolagents + litellm + DeepSeek (agent), PostgreSQL.
+Диаграммы построены по [use-cases.md](../use-cases.md) и [architecture.md](architecture.md). Стек: Nuxt (frontend), NestJS + TypeORM (backend), Python + smolagents + Yandex Cloud Responses API (agent), PostgreSQL.
 
 ## Контекст системы
 
@@ -19,7 +19,7 @@ flowchart LR
     yookassa["ЮKassa API"]
     mcp["MCP ЮKassa"]
     mail["Почтовый сервис"]
-    llm["LLM-провайдер DeepSeek"]
+    llm["LLM Yandex Cloud"]
 
     owner -->|"HTTPS: вся работа с системой"| svc
     client -->|"Сообщения в Telegram"| telegram
@@ -31,7 +31,7 @@ flowchart LR
     mcp --> yookassa
     svc -->|"Проверка ключа, статусы при открытии диалога"| yookassa
     svc -->|"Подтверждение email, сброс пароля"| mail
-    agentSys -->|"litellm"| llm
+    agentSys -->|"Responses API"| llm
     client -->|"Оплата по ссылке"| yookassa
 ```
 
@@ -66,7 +66,7 @@ flowchart TB
         beGw["AgentGateway: сессии агента, токены подтверждения"]
     end
 
-    subgraph ag [Agent: Python, smolagents, litellm]
+    subgraph ag [Agent: Python, smolagents]
         agOrch["Оркестратор smolagents"]
         agRag["RAG-ретривер контекста бизнеса"]
         agTools["Инструменты: поиск в каталоге, черновик счёта, черновик возврата, список счетов"]
@@ -84,7 +84,7 @@ flowchart TB
     telegram["Telegram Bot API"]
     mcpYk["MCP ЮKassa"]
     yookassa["ЮKassa API"]
-    llm["DeepSeek"]
+    llm["Yandex Cloud"]
     mail["SMTP"]
 
     owner --> fe
@@ -113,7 +113,7 @@ flowchart TB
     beGw <-->|"HTTP: задачи агента, ответы, черновики"| agOrch
     agOrch --> agRag
     agOrch --> agTools
-    agOrch -->|"litellm"| llm
+    agOrch -->|"Responses API"| llm
     agTools -->|"Цены и суммы только из бэкенда"| beInv
     agTools --> agMcp --> mcpYk --> yookassa
 

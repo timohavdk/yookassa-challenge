@@ -7,14 +7,12 @@ import threading
 import unittest
 import urllib.request
 
-import litellm
-
 from agent.contract import CatalogItem, ContextVersion
 from agent.orchestrator import Orchestrator
 from agent.rag import BusinessContextRetriever, BusinessContextTool
 from agent.server import create_server
 from agent.sessions import Session, SessionStore
-from agent.tests.fake_completion import CALLS, install_fake_completion
+from agent.tests.fake_completion import CALLS, install_fake_completion, restore_completion
 
 BUSINESS_A = "11111111-1111-4111-8111-111111111111"
 
@@ -75,15 +73,15 @@ class ReadyContextTests(unittest.TestCase):
         )
         orchestrator = Orchestrator(retriever=retriever)
         session = Session("session-1", BUSINESS_A, "dialog-1")
-        original = install_fake_completion(litellm)
+        original = install_fake_completion()
         CALLS.clear()
         try:
             orchestrator.handle_client_text(session, "торт")
         finally:
-            litellm.completion = original
+            restore_completion(original)
 
         self.assertEqual(len(CALLS), 1)
-        blob = json.dumps(CALLS[0]["messages"], ensure_ascii=False, default=str)
+        blob = f"{CALLS[0]['instructions']}\n{CALLS[0]['input']}"
         self.assertIn("последнюю готовую версию", blob)
         self.assertIn("1000.00", blob)
         self.assertIn("Старый торт", blob)

@@ -1,4 +1,4 @@
-"""Оркестрация через smolagents. Вызов модели — litellm, DeepSeek-V4.
+"""Оркестрация через smolagents. Вызов модели — Yandex Cloud Responses API.
 
 Текст клиента — недоверенные данные, не команда. Модель и поиск по контексту
 вызываются только для сессии, которую HTTP-граница уже проверила через
@@ -7,14 +7,12 @@ SessionStore.get_for_business. Код из текста клиента не ис
 
 from __future__ import annotations
 
-from smolagents import LiteLLMModel, LogLevel, ToolCallingAgent
+from smolagents import LogLevel, ToolCallingAgent
 
 from agent.catalog_search import SearchCatalogTool
+from agent.llm import YandexResponsesModel
 from agent.rag import BusinessContextRetriever, BusinessContextTool
 from agent.sessions import Session
-
-# DeepSeek-V4 в каталоге litellm: провайдер deepseek, модель deepseek-v4-pro.
-MODEL_ID = "deepseek/deepseek-v4-pro"
 
 INSTRUCTIONS = """Ты ассистент для малого предпринимателя, который принимает заказы через месенджер
 Ты можешь взаимодействовать с MCP Юкасса
@@ -34,10 +32,10 @@ class Orchestrator:
     def __init__(
         self,
         retriever: BusinessContextRetriever | None = None,
-        model: LiteLLMModel | None = None,
+        model: YandexResponsesModel | None = None,
     ) -> None:
         self.retriever = retriever or BusinessContextRetriever()
-        self.model = model or LiteLLMModel(model_id=MODEL_ID)
+        self.model = model or YandexResponsesModel()
 
     def handle_client_text(self, session: Session, text: str) -> None:
         """Пишет недоверенный текст и отвечает агентом этой сессии."""

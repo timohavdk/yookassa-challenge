@@ -8,7 +8,7 @@
 
     python -m agent
 
-Если токен не задан, в разработке берётся `dev-agent-token`. При `ENV=production` без токена сервер не стартует (см. `.env.example`). Модель — DeepSeek-V4 через litellm (`deepseek/deepseek-v4-pro`), ключ `DEEPSEEK_API_KEY`. Оркестрация — smolagents, контекст бизнеса — RAG.
+Если токен не задан, в разработке берётся `dev-agent-token`. При `ENV=production` без токена сервер не стартует (см. `.env.example`). Модель — Yandex Cloud Responses API (`gpt://<folder>/<model>`), ключ `YANDEX_CLOUD_API_KEY` только в локальном `.env`. Оркестрация — smolagents, контекст бизнеса — RAG.
 
 ## Тесты
 

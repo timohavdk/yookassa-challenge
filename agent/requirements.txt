@@ -1,2 +1,2 @@
 smolagents==1.26.0
-litellm==1.111.1
+openai==3.61.0
