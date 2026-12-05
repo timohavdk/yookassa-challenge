@@ -4,9 +4,9 @@ import request from 'supertest';
 import { Repository } from 'typeorm';
 import { TelegramBotOrm } from '../src/bot/infrastructure/persistence/telegram-bot.orm-entity';
 import { YooKassaReadiness } from '../src/invoices/application/yookassa-readiness';
-import { LocalPaymentGateway } from '../src/invoices/infrastructure/local-payment-gateway';
 import { FakeTelegram } from './bot-fakes';
 import { createTelegramApp, e2eSessions, resetDatabase } from './e2e-app';
+import { MemoryPaymentGateway } from './memory-payment-gateway';
 
 const TOKEN = '123456789:AAHci8qFakeTokenValue1234567890';
 
@@ -22,13 +22,14 @@ class ToggleYooKassa implements YooKassaReadiness {
 describe('agent dialog invoices', () => {
   const telegram = new FakeTelegram();
   const yookassa = new ToggleYooKassa();
+  const payments = new MemoryPaymentGateway();
   let app: INestApplication;
   let server: ReturnType<INestApplication['getHttpServer']>;
   let sessions: ReturnType<typeof e2eSessions>;
   let bots: Repository<TelegramBotOrm>;
 
   beforeAll(async () => {
-    app = await createTelegramApp(telegram, yookassa);
+    app = await createTelegramApp(telegram, yookassa, undefined, payments);
     server = app.getHttpServer();
     sessions = e2eSessions(app, 'invoice');
     bots = app.get(getRepositoryToken(TelegramBotOrm));
@@ -109,9 +110,9 @@ describe('agent dialog invoices', () => {
     expect(repeated.body.invoice.confirmationUrl).toBe(confirmed.body.invoice.confirmationUrl);
     expect(telegram.sent).toHaveLength(1);
 
-    const gateway = app.get(LocalPaymentGateway);
     const storedUrl = confirmed.body.invoice.confirmationUrl as string;
-    gateway.settle(storedUrl.slice(storedUrl.lastIndexOf('/') + 1), 'succeeded');
+    const paymentId = storedUrl.slice(storedUrl.lastIndexOf('/') + 1);
+    payments.settle(paymentId, 'succeeded');
     const synced = await owner.post(`/invoices/${confirmed.body.invoice.id}/sync`);
     expect(synced.status).toBe(200);
     expect(synced.body.status).toBe('paid');
@@ -119,11 +120,11 @@ describe('agent dialog invoices', () => {
 
     const asked = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Клиент оплатил?' });
     expect(asked.body.messages.at(-1).text).toContain('Оплачен');
-    const refund = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Оформи полный возврат' });
-    expect(refund.body.refund.amount).toBe('5500.00');
-    const returned = await owner.post(`/refunds/${refund.body.refund.id}/confirm`).send({ reason: 'Отказ клиента' });
-    expect(returned.status).toBe(200);
-    expect(returned.body.invoice.status).toBe('refunded');
+    payments.observeRefund(paymentId, '5500.00');
+    const refund = await owner.post(`/dialogs/${dialogId}/agent/messages`).send({ text: 'Проверь возврат' });
+    expect(refund.status).toBe(200);
+    expect(refund.body.invoices.find((item: { id: string }) => item.id === confirmed.body.invoice.id).status).toBe('refunded');
+    expect(refund.body.messages.at(-1).text).toContain('полный возврат');
   });
 
   async function waitReady(cookie: string) {

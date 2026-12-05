@@ -23,7 +23,6 @@ import {
   AgentModeRequest,
   AgentSessionView,
   ConfirmInvoiceResponse,
-  ConfirmRefundResponse,
   DESCRIPTION_TOO_LONG_MESSAGE,
   DISCOUNT_TOO_BIG_MESSAGE,
   DRAFT_EMPTY_MESSAGE,
@@ -33,10 +32,11 @@ import {
   PRICE_REQUIRED_MESSAGE,
   QUANTITY_INVALID_MESSAGE,
   RECEIPT_REQUIRED_MESSAGE,
-  REFUND_LINE_MISS,
-  REFUND_NOT_FOUND_MESSAGE,
+  REFUND_ABSENT_TEXT,
+  REFUND_FULL_TEXT,
   REFUND_NOTICE_TEMPLATE,
-  REFUND_NOTHING,
+  REFUND_PARTIAL_TEXT,
+  REFUND_UNAVAILABLE_TEXT,
   SESSION_REQUIRED_MESSAGE,
   SyncInvoicesResponse,
   UNKNOWN_ITEM_MESSAGE,
@@ -45,7 +45,7 @@ import {
   YOOKASSA_REQUIRED_MESSAGE,
   InvoiceDraftView,
 } from '../contract';
-import { Plan, PlanRefund, openingText, planDialog } from '../domain/plan-dialog';
+import { Plan, openingText, planDialog } from '../domain/plan-dialog';
 import {
   QuoteLine,
   formatMoney,
@@ -58,8 +58,8 @@ import {
 } from '../domain/quote';
 import { CatalogRow } from '../domain/search-catalog';
 import { CATALOG_SOURCE, CatalogSource } from './catalog-source';
-import { INVOICE_STORE, InvoiceStore, StoredInvoice, StoredRefund, StoredSession } from './invoice-repository';
-import { PAYMENT_GATEWAY, PaymentGateway } from './payment-gateway';
+import { INVOICE_STORE, InvoiceStore, StoredInvoice, StoredSession } from './invoice-repository';
+import { PAYMENT_GATEWAY, PaymentGateway, PaymentLookupFailed } from './payment-gateway';
 import { invoiceClientText, presentDraft, presentInvoice, presentRefund } from './present';
 import { YOOKASSA_READINESS, YooKassaReadiness, YooKassaState } from './yookassa-readiness';
 
@@ -172,10 +172,10 @@ export class AgentDialog {
     const state = await this.yookassa.forBusiness(businessId);
     this.assertSendable(invoice, state);
     const result = await this.payments.createPayment({
+      businessId,
       idempotencyKey: invoice.idempotencyKey,
       amount: invoice.amount,
       description: invoice.description,
-      receiptContact: invoice.receiptContact || null,
     });
     if (!result.ok) {
       invoice.paymentError = result.message;
@@ -226,42 +226,6 @@ export class AgentDialog {
     await this.refresh(invoice);
     const fresh = await this.store.findInvoice(businessId, invoiceId);
     return presentInvoice(fresh ?? invoice);
-  }
-
-  async confirmRefund(businessId: string, refundId: string, body: unknown): Promise<ConfirmRefundResponse> {
-    await this.requireConnected(businessId);
-    const refund = await this.findOwnRefund(businessId, refundId);
-    const invoice = await this.findOwnInvoice(businessId, refund.invoiceId);
-    if (refund.status === 'confirmed') {
-      return { invoice: presentInvoice(invoice), refund: presentRefund(refund) };
-    }
-    if (invoice.status !== 'paid' && invoice.status !== 'partially_refunded') {
-      throw new ApiException(409, 'refund_rejected', REFUND_NOTHING);
-    }
-    const reason = readOptionalText(body, 'reason');
-    if (reason) refund.reason = reason;
-    const result = await this.payments.createRefund({
-      idempotencyKey: refund.idempotencyKey,
-      paymentId: invoice.paymentId ?? '',
-      amount: refund.amount,
-    });
-    if (!result.ok) {
-      refund.status = 'failed';
-      refund.error = result.message;
-      await this.store.saveRefund(refund);
-      throw new ApiException(422, 'refund_failed', result.message, { refund: presentRefund(refund) });
-    }
-    refund.status = 'confirmed';
-    refund.refundId = result.refundId;
-    refund.error = null;
-    const refunded = (parseMoney(invoice.refundedAmount) ?? 0) + (parseMoney(refund.amount) ?? 0);
-    const total = parseMoney(invoice.amount) ?? 0;
-    invoice.refundedAmount = formatMoney(refunded);
-    invoice.status = refunded >= total ? 'refunded' : 'partially_refunded';
-    invoice.checkedAt = new Date().toISOString();
-    await this.store.saveRefund(refund);
-    await this.store.saveInvoice(invoice);
-    return { invoice: presentInvoice(invoice), refund: presentRefund(refund) };
   }
 
   async sendTemplate(
@@ -325,8 +289,7 @@ export class AgentDialog {
       await this.writeDraft(session, planned, catalog, draft, invoices);
     }
     if (planned.refund) {
-      const saved = await this.writeRefund(session, planned, invoices);
-      if (!saved) planned.reply = planned.refund.names.length ? REFUND_LINE_MISS : REFUND_NOTHING;
+      planned.reply = await this.readRefunds(planned, invoices);
     }
   }
 
@@ -373,45 +336,39 @@ export class AgentDialog {
     await this.store.saveInvoice(invoice);
   }
 
-  private async writeRefund(
-    session: StoredSession,
-    planned: Plan,
-    invoices: StoredInvoice[],
-  ): Promise<boolean> {
-    const request = planned.refund as PlanRefund;
-    const invoice = invoices.find((item) => item.id === request.invoiceId);
-    if (!invoice) return false;
-    const remaining = (parseMoney(invoice.amount) ?? 0) - (parseMoney(invoice.refundedAmount) ?? 0);
-    if (remaining <= 0) return false;
-    const selected = request.full
-      ? invoice.lines
-      : invoice.lines.filter((line) => request.names.includes(line.name));
-    if (!selected.length) return false;
-    const selectedSum = selected.reduce((sum, line) => sum + (lineKopecks(line.price, line.quantity) ?? 0), 0);
-    const amount = Math.min(remaining, request.full ? remaining : selectedSum);
-    if (amount <= 0) return false;
-    const refund: StoredRefund = {
-      id: randomUUID(),
-      businessId: session.businessId,
-      invoiceId: invoice.id,
-      full: request.full || amount === remaining,
-      reason: request.reason,
-      amount: formatMoney(amount),
-      status: 'draft',
-      idempotencyKey: randomUUID(),
-      refundId: null,
-      error: null,
-      lines: selected,
-    };
-    await this.store.saveRefund(refund);
-    session.refundId = refund.id;
-    return true;
+  private async readRefunds(planned: Plan, invoices: StoredInvoice[]): Promise<string> {
+    const request = planned.refund;
+    const invoice = request ? invoices.find((item) => item.id === request.invoiceId) : undefined;
+    if (!invoice?.paymentId) return REFUND_ABSENT_TEXT;
+    let refunds;
+    try {
+      refunds = await this.payments.listRefunds(invoice.businessId, invoice.paymentId);
+    } catch (error) {
+      if (error instanceof PaymentLookupFailed && error.disconnected) return 'ЮKassa отключена';
+      return REFUND_UNAVAILABLE_TEXT;
+    }
+    const succeeded = refunds.filter((refund) => refund.status === 'succeeded');
+    const sum = succeeded.reduce((total, refund) => total + (parseMoney(refund.amount) ?? 0), 0);
+    if (sum <= 0) return REFUND_ABSENT_TEXT;
+    const amount = parseMoney(invoice.amount) ?? 0;
+    invoice.refundedAmount = formatMoney(sum);
+    invoice.status = sum >= amount ? 'refunded' : 'partially_refunded';
+    invoice.checkedAt = new Date().toISOString();
+    await this.store.saveInvoice(invoice);
+    const text = sum >= amount ? REFUND_FULL_TEXT : REFUND_PARTIAL_TEXT;
+    return `${text} Сумма ${invoice.refundedAmount} ₽.`;
   }
 
   private async refresh(invoice: StoredInvoice): Promise<void> {
     if (!invoice.paymentId) return;
     if (invoice.status !== 'pending' && invoice.status !== 'replaced') return;
-    const snapshot = await this.payments.getPayment(invoice.paymentId);
+    let snapshot;
+    try {
+      snapshot = await this.payments.getPayment(invoice.businessId, invoice.paymentId);
+    } catch (error) {
+      if (error instanceof PaymentLookupFailed) return;
+      throw error;
+    }
     invoice.checkedAt = snapshot.checkedAt;
     if (snapshot.status === 'succeeded') {
       invoice.doublePaid = invoice.status === 'replaced' || invoice.doublePaid;
@@ -584,12 +541,6 @@ export class AgentDialog {
       : null;
     if (!invoice) throw new ApiException(404, 'invoice_not_found', INVOICE_NOT_FOUND_MESSAGE);
     return invoice;
-  }
-
-  private async findOwnRefund(businessId: string, refundId: string): Promise<StoredRefund> {
-    const refund = UUID_PATTERN.test(refundId) ? await this.store.findRefund(businessId, refundId) : null;
-    if (!refund) throw new ApiException(404, 'refund_not_found', REFUND_NOT_FOUND_MESSAGE);
-    return refund;
   }
 
   private blankSession(businessId: string, dialogId: string): StoredSession {

@@ -21,7 +21,6 @@ export const envSchema = Joi.object({
   SECRETS_KEY: Joi.string().pattern(/^$|^[0-9a-fA-F]{64}$/).allow('').default(''),
   TELEGRAM_WEBHOOK_BASE_URL: Joi.string().allow('').default(''),
   TELEGRAM_API_BASE: Joi.string().allow('').default('https://api.telegram.org'),
-  YOOKASSA_API_BASE: Joi.string().allow('').default('https://api.yookassa.ru/v3'),
 }).unknown(true);
 
 export type ValidatedEnv = {
@@ -42,7 +41,6 @@ export type ValidatedEnv = {
   SECRETS_KEY: string;
   TELEGRAM_WEBHOOK_BASE_URL: string;
   TELEGRAM_API_BASE: string;
-  YOOKASSA_API_BASE: string;
 };
 
 const DEV_SECRETS_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -82,7 +80,6 @@ export function toAppConfig(env: ValidatedEnv): AppConfig {
     secretsKey: secretsKey(env.SECRETS_KEY ?? '', nodeEnv),
     telegramWebhookBaseUrl: (env.TELEGRAM_WEBHOOK_BASE_URL || '').replace(/\/$/, ''),
     telegramApiBase: (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, ''),
-    yookassaApiBase: (env.YOOKASSA_API_BASE || 'https://api.yookassa.ru/v3').replace(/\/$/, ''),
     smtp: {
       host: env.SMTP_HOST || '',
       port: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 587,

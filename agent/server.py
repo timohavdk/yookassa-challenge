@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 
 from agent.catalog_search import match_payload, search_catalog
 from agent.context import versions_from_payload
+from agent.mcp_client import McpCallFailed, McpUnauthorized
+from agent.mcp_tools import CONFIRMED_TOOLS, execute_confirmed_tool, mcp_token
 from agent.orchestrator import Orchestrator
 from agent.sessions import SessionStore
 
@@ -96,6 +98,11 @@ def make_handler(
             if method == "GET" and path == "/health":
                 self._send(200, {"status": "ok"})
                 return
+            if path.startswith("/v1/mcp/"):
+                if not self._service_authorized():
+                    return
+                self._mcp(method, path)
+                return
             if not path.startswith("/v1/") and path != "/v1":
                 self._send(404, {"code": "not_found"})
                 return
@@ -128,11 +135,77 @@ def make_handler(
                 return
             self._send(404, {"code": "not_found"})
 
-        def _authorized_business(self) -> str | None:
+        def _service_authorized(self) -> bool:
             presented = _bearer_token(self.headers.get("Authorization"))
-            expected = self.service_token
-            if presented is None or not _same_token(presented, expected):
+            if presented is None or not _same_token(presented, self.service_token):
                 self._send(401, {"code": "unauthorized"})
+                return False
+            return True
+
+        def _mcp_token(self) -> str | None:
+            token = (self.headers.get("X-YooKassa-Mcp-Token") or "").strip()
+            if not token:
+                self._send(400, {"code": "token_required"})
+                return None
+            return token
+
+        def _mcp(self, method: str, path: str) -> None:
+            token = self._mcp_token()
+            if token is None:
+                return
+            bound = mcp_token.set(token)
+            try:
+                if method == "POST" and path == "/v1/mcp/tools/list":
+                    try:
+                        tools = self.orchestrator.mcp.list_tools(token)
+                    except McpUnauthorized:
+                        self._send(401, {"code": "unauthorized"})
+                        return
+                    except McpCallFailed:
+                        self._send(502, {"code": "yookassa_unavailable"})
+                        return
+                    self._send(200, {"tools": tools})
+                    return
+                if method == "POST" and path == "/v1/mcp/tools/call":
+                    self._mcp_call(token)
+                    return
+                self._send(404, {"code": "not_found"})
+            finally:
+                mcp_token.reset(bound)
+
+        def _mcp_call(self, token: str) -> None:
+            body = self._read_json()
+            if body is None or not isinstance(body.get("name"), str):
+                self._send(400, {"code": "invalid_body"})
+                return
+            name = body["name"]
+            if name not in CONFIRMED_TOOLS:
+                self._send(422, {"code": "unknown_tool"})
+                return
+            try:
+                data = execute_confirmed_tool(
+                    self.orchestrator.mcp,
+                    token,
+                    name,
+                    body.get("arguments"),
+                )
+            except ValueError:
+                self._send(422, {"code": "invalid_arguments"})
+                return
+            except McpUnauthorized:
+                self._send(401, {"code": "unauthorized"})
+                return
+            except McpCallFailed:
+                self._send(502, {"code": "yookassa_unavailable"})
+                return
+            encoded = json.dumps({"data": data}, ensure_ascii=False)
+            if token in encoded:
+                self._send(502, {"code": "yookassa_unavailable"})
+                return
+            self._send(200, {"data": data})
+
+        def _authorized_business(self) -> str | None:
+            if not self._service_authorized():
                 return None
             business_id = canonical_uuid(self.headers.get("X-Business-Id"))
             if business_id is None:

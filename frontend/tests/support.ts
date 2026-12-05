@@ -89,11 +89,6 @@ export interface ApiMock {
   botGreeting: string
   yookassaStatus: 'empty' | 'connected' | 'disconnected'
   yookassaVerifyStatus: number
-  yookassaVerifyCode: string
-  yookassaShopId: string
-  yookassaShopName: string
-  yookassaMode: 'test' | 'live'
-  yookassaReceipts: boolean
   yookassaVerifyCalls: number
   yookassaSaveCalls: number
   lastYooKassaSecret: string
@@ -159,11 +154,6 @@ export function createApiMock(): ApiMock {
     botGreeting: '',
     yookassaStatus: 'empty',
     yookassaVerifyStatus: 200,
-    yookassaVerifyCode: 'shop_change_forbidden',
-    yookassaShopId: '123456',
-    yookassaShopName: 'Пекарня Север',
-    yookassaMode: 'test',
-    yookassaReceipts: true,
     yookassaVerifyCalls: 0,
     yookassaSaveCalls: 0,
     lastYooKassaSecret: '',
@@ -281,20 +271,12 @@ function yooKassaPayload(mock: ApiMock) {
   if (mock.yookassaStatus === 'empty') {
     return {
       status: 'empty',
-      shopId: null,
-      shopName: '',
-      mode: null,
-      receiptsEnabled: false,
-      secretKeyMask: '',
+      tokenMask: '',
     }
   }
   return {
     status: mock.yookassaStatus,
-    shopId: mock.yookassaShopId,
-    shopName: mock.yookassaShopName,
-    mode: mock.yookassaMode,
-    receiptsEnabled: mock.yookassaReceipts,
-    secretKeyMask: 'test****1234',
+    tokenMask: 'test****1234',
   }
 }
 
@@ -555,46 +537,28 @@ export async function installApi(page: Page, mock: ApiMock) {
 
     if (method === 'POST' && path === '/yookassa/verify') {
       mock.yookassaVerifyCalls += 1
-      mock.lastYooKassaSecret = String(body.secretKey ?? '')
+      mock.lastYooKassaSecret = String(body.mcpToken ?? '')
       mock.lastYooKassa = body
       if (mock.yookassaVerifyStatus === 422) {
         await fulfill(route, 422, {
-          code: 'invalid_key',
-          message: 'Секретный ключ недействителен',
-          instructionUrl: 'https://yookassa.ru/my/merchant/integration/api-keys',
-        })
-        return
-      }
-      if (mock.yookassaVerifyStatus === 409) {
-        await fulfill(route, 409, {
-          code: mock.yookassaVerifyCode,
-          message: 'Сменить магазин нельзя',
+          code: 'invalid_token',
+          message: 'Токен MCP недействителен',
+          instructionUrl: 'https://yookassa.ru/developers/payment-acceptance/integration-scenarios/mcp-server/quick-start',
         })
         return
       }
       await fulfill(route, 200, {
-        shopId: String(body.shopId ?? mock.yookassaShopId),
-        shopName: mock.yookassaShopName,
-        mode: body.mode === 'live'
-          ? 'live'
-          : 'test',
-        receiptsEnabled: mock.yookassaReceipts,
-        receiptsNotice: mock.yookassaReceipts
-          ? 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.'
-          : null,
+        tokenMask: 'test****1234',
+        tools: ['create_payment', 'get_payment', 'get_refunds_list'],
       })
       return
     }
 
     if (method === 'POST' && path === '/yookassa') {
       mock.yookassaSaveCalls += 1
-      mock.lastYooKassaSecret = String(body.secretKey ?? '')
+      mock.lastYooKassaSecret = String(body.mcpToken ?? '')
       mock.lastYooKassa = body
       mock.yookassaStatus = 'connected'
-      mock.yookassaShopId = String(body.shopId ?? mock.yookassaShopId)
-      mock.yookassaMode = body.mode === 'live'
-        ? 'live'
-        : 'test'
       await fulfill(route, 200, yooKassaPayload(mock))
       return
     }
@@ -777,7 +741,7 @@ function buildDraft(mock: ApiMock, dialogId: string) {
     description: lines.map(line => `${line.name} × ${line.quantity}`).join(', ').slice(0, 128),
     receiptContact: '',
     receiptRequired: false,
-    linkTtlNotice: 'Срок ссылки задаёт ЮKassa. Пока шлюз ЮKassa не подключён, после создания платежа показывается срок локальной заглушки: 1 час.',
+    linkTtlNotice: 'Срок ссылки задаёт ЮKassa. Инструмент create_payment его не возвращает: в карточке показаны ссылка и статус.',
     idempotencyKey: 'idem-1',
     paymentError: null,
   }
@@ -874,20 +838,14 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
         })
       }
       else if (text.includes('возврат')) {
-        mock.agentRefund = {
-          id: 'refund-1',
-          invoiceId: mock.dialogs.find(item => item.id === dialogId)?.invoices[0]?.id ?? 'inv-1',
-          full: true,
-          reason: 'Возврат по просьбе предпринимателя',
-          amount: '2500.00',
-          lines: [],
-          status: 'draft',
-          error: null,
-        }
+        const dialog = mock.dialogs.find(item => item.id === dialogId)
+        const invoice = dialog?.invoices[0]
+        if (invoice)
+          invoice.status = 'refunded'
         mock.agentMessages.push({
           id: `a-${mock.agentTexts.length}`,
           role: 'agent',
-          text: 'Черновик полного возврата. Сумму считает система.',
+          text: 'Возврат через MCP создать нельзя. Оформите его в личном кабинете ЮKassa. По платежу найден полный возврат.',
           createdAt: '2026-12-05T11:00:01.000Z',
         })
       }

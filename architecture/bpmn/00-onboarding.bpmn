@@ -75,7 +75,7 @@
       <bpmn:outgoing>Flow_13</bpmn:outgoing>
       <bpmn:outgoing>Flow_14</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="t_saveYk" name="Проверить и сохранить ключ ЮKassa">
+    <bpmn:serviceTask id="t_saveYk" name="Проверить и сохранить токен MCP">
       <bpmn:incoming>Flow_13</bpmn:incoming>
       <bpmn:outgoing>Flow_15</bpmn:outgoing>
     </bpmn:serviceTask>

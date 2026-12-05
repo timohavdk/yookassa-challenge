@@ -148,7 +148,7 @@
       <bpmn:incoming>Flow_25</bpmn:incoming>
       <bpmn:outgoing>Flow_26</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="t_pay" name="Создать платёж через MCP с ключом идемпотентности">
+    <bpmn:serviceTask id="t_pay" name="Создать платёж через MCP create_payment">
       <bpmn:incoming>Flow_26</bpmn:incoming>
       <bpmn:outgoing>Flow_27</bpmn:outgoing>
     </bpmn:serviceTask>

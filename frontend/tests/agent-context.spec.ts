@@ -209,7 +209,7 @@ test('онбординг ведёт в разделы и не содержит �
 
   await steps.getByRole('link', { name: 'Подключение ЮKassa' }).click()
   await expect(page.getByRole('heading', { name: 'Платежи' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Ключи API' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Быстрый старт MCP' })).toBeVisible()
   await expect(page.getByText('пока недоступно')).toHaveCount(0)
 
   await sections.getByRole('link', { name: 'Чат-бот', exact: true }).click()

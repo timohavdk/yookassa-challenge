@@ -2,7 +2,7 @@
 
 Контекст бизнеса — зеркало backend/src/business/contract.ts.
 Подключение ЮKassa — зеркало backend/src/yookassa/contract.ts.
-Секретный ключ магазина в агент не передаётся.
+Токен MCP в промпт и в ответы агента не подставляется.
 """
 
 from __future__ import annotations
@@ -44,23 +44,59 @@ YOOKASSA_CONNECTED = "connected"
 YOOKASSA_DISCONNECTED = "disconnected"
 YOOKASSA_EMPTY = "empty"
 YOOKASSA_DISCONNECTED_BANNER = "ЮKassa отключена"
-RECEIPTS_NOTICE = (
-    "Магазин отправляет чеки через ЮKassa. "
-    "В счетах будут обязательны контакт покупателя и ставки НДС."
+YOOKASSA_MCP_URL = "https://mcp.yookassa.ru"
+YOOKASSA_INSTRUCTION_URL = (
+    "https://yookassa.ru/developers/payment-acceptance/integration-scenarios/mcp-server/quick-start"
 )
+CREATE_PAYMENT = "create_payment"
+GET_PAYMENT = "get_payment"
+GET_REFUNDS_LIST = "get_refunds_list"
+REQUIRED_MCP_TOOLS = (CREATE_PAYMENT, GET_PAYMENT)
+
+
+@dataclass(frozen=True)
+class VerifyYooKassaRequest:
+    """JSON: mcpToken. Полный токен в ответ не возвращается."""
+
+    mcpToken: str
+
+
+@dataclass(frozen=True)
+class VerifyYooKassaResponse:
+    """JSON: tokenMask, tools."""
+
+    tokenMask: str
+    tools: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class YooKassaView:
+    """JSON: status, tokenMask."""
+
+    status: str
+    tokenMask: str
 
 
 def agent_may_create_payments(status: str) -> bool:
-    """Платежи от имени магазина доступны только при подключённой ЮKassa.
+    """Платежи доступны только при подключённой ЮKassa.
 
-    Секретный ключ хранится на бэкенде и в агент не передаётся.
+    Токен MCP хранится на бэкенде. Агент получает его только на время вызова
+    и не кладёт в промпт.
     """
 
     return status == YOOKASSA_CONNECTED
 
 
-def receipts_notice(receipts_enabled: bool) -> str | None:
-    return RECEIPTS_NOTICE if receipts_enabled else None
+def mask_mcp_token(token: str) -> str:
+    """Та же маска, что backend maskMcpToken и показ на фронтенде."""
+
+    if len(token) <= 8:
+        return "****"
+    return f"{token[:4]}****{token[-4:]}"
+
+
+def has_payment_tools(tools: tuple[str, ...] | list[str]) -> bool:
+    return all(name in tools for name in REQUIRED_MCP_TOOLS)
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ import { planDialog } from '../domain/plan-dialog';
 import { AgentDialog } from './agent-dialog';
 import { CatalogSource } from './catalog-source';
 import { InvoiceStore, StoredInvoice, StoredRefund, StoredSession } from './invoice-repository';
-import { LocalPaymentGateway } from '../infrastructure/local-payment-gateway';
+import { MemoryPaymentGateway } from '../../../test/memory-payment-gateway';
 
 const BUSINESS = '11111111-1111-4111-8111-111111111111';
 const HONEY = {
@@ -127,7 +127,7 @@ describe('поиск товара и услуги', () => {
 });
 
 describe('работа с агентом по диалогу', () => {
-  let payments: LocalPaymentGateway;
+  let payments: MemoryPaymentGateway;
   const dialogs = new MemoryDialogs();
   const bots = new MemoryBots();
   const telegram = new FakeTelegram();
@@ -139,7 +139,7 @@ describe('работа с агентом по диалогу', () => {
   let dialogId = '';
 
   beforeEach(async () => {
-    payments = new LocalPaymentGateway();
+    payments = new MemoryPaymentGateway();
     dialogs.dialogs = [];
     dialogs.messages = [];
     bots.bots = [];
@@ -299,12 +299,12 @@ describe('работа с агентом по диалогу', () => {
     expect(synced.status).toBe('paid');
     expect(synced.doublePaid).toBe(true);
 
-    const refund = await agent.post(BUSINESS, dialogId, { text: 'Оформи полный возврат' });
-    expect(refund.refund?.amount).toBe(pending.invoice.amount);
-    const done = await agent.confirmRefund(BUSINESS, refund.refund?.id ?? '', {});
-    expect(done.invoice.status).toBe('refunded');
-    const repeat = await agent.confirmRefund(BUSINESS, refund.refund?.id ?? '', {});
-    expect(repeat.invoice.status).toBe('refunded');
+    payments.observeRefund(stored?.paymentId ?? '', pending.invoice.amount);
+    const refund = await agent.post(BUSINESS, dialogId, { text: 'Проверь возврат' });
+    const updated = refund.invoices.find((invoice) => invoice.id === pending.invoice.id);
+    expect(updated?.status).toBe('refunded');
+    expect(refund.messages.at(-1)?.text).toContain('полный возврат');
+    expect(refund.refund).toBeNull();
   });
 
   it('помечает черновик устаревшим, когда клиент пишет снова', async () => {

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { ShopMode, VerifyYooKassaResponse, YooKassaView } from '~/shared/api/yookassa'
+import type { VerifyYooKassaResponse, YooKassaView } from '~/shared/api/yookassa'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '~/shared/api/client'
 import {
   fetchYooKassa,
-  RECEIPTS_NOTICE,
   saveYooKassa,
   verifyYooKassa,
   verifyYooKassaRequestSchema,
@@ -14,9 +13,7 @@ import {
 } from '~/shared/api/yookassa'
 
 const queryClient = useQueryClient()
-const shopId = ref('')
-const secretKey = ref('')
-const mode = ref<ShopMode>('test')
+const mcpToken = ref('')
 const verified = ref<VerifyYooKassaResponse | null>(null)
 const pending = ref(false)
 const formError = ref('')
@@ -27,19 +24,10 @@ const { data, isPending, isError } = useQuery({
   queryFn: fetchYooKassa,
 })
 
-const modeLabel = computed(() => data.value?.mode === 'live'
-  ? 'Боевой магазин'
-  : 'Тестовый магазин')
-const verifyDisabled = computed(() => {
-  if (pending.value)
-    return true
-  if (data.value?.status === 'disconnected')
-    return secretKey.value.trim().length === 0
-  return shopId.value.trim().length === 0 || secretKey.value.trim().length === 0
-})
+const verifyDisabled = computed(() => pending.value || mcpToken.value.trim().length === 0)
 const saveDisabled = computed(() => pending.value || !verified.value)
 
-watch([shopId, secretKey, mode], () => {
+watch(mcpToken, () => {
   verified.value = null
 })
 
@@ -50,35 +38,20 @@ function publish(view: YooKassaView) {
   })
 }
 
-function requestBody() {
-  if (data.value?.status === 'disconnected' && data.value.shopId && data.value.mode) {
-    return {
-      shopId: data.value.shopId,
-      secretKey: secretKey.value,
-      mode: data.value.mode,
-    }
-  }
-  return {
-    shopId: shopId.value,
-    secretKey: secretKey.value,
-    mode: mode.value,
-  }
-}
-
 function fail(error: unknown) {
   formError.value = error instanceof ApiError
     ? error.message
     : 'Не удалось выполнить запрос'
   showInstructionLink.value = error instanceof ApiError
-    && (error.code === 'invalid_key' || error.code === 'mode_mismatch' || error.code === 'shop_disabled')
+    && (error.code === 'invalid_token' || error.code === 'mcp_tools_missing')
 }
 
 async function submit(action: 'verify' | 'save') {
   formError.value = ''
   showInstructionLink.value = false
-  const parsed = verifyYooKassaRequestSchema.safeParse(requestBody())
+  const parsed = verifyYooKassaRequestSchema.safeParse({ mcpToken: mcpToken.value })
   if (!parsed.success) {
-    formError.value = parsed.error.issues[0]?.message ?? 'Укажите shopId магазина'
+    formError.value = parsed.error.issues[0]?.message ?? 'Укажите токен MCP'
     return
   }
   pending.value = true
@@ -90,7 +63,7 @@ async function submit(action: 'verify' | 'save') {
       return
     }
     const view = await saveYooKassa(parsed.data)
-    secretKey.value = ''
+    mcpToken.value = ''
     verified.value = null
     publish(view)
   }
@@ -123,13 +96,7 @@ async function submit(action: 'verify' | 'save') {
         {{ YOOKASSA_CONNECTED_MESSAGE }}
       </p>
       <p :class="$style.lead">
-        {{ data.shopName }} (shopId {{ data.shopId }}, {{ modeLabel }})
-      </p>
-      <p :class="$style.lead">
-        Ключ: {{ data.secretKeyMask }}. Полный ключ не показывается.
-      </p>
-      <p v-if="data.receiptsEnabled" :class="$style.note">
-        {{ RECEIPTS_NOTICE }}
+        Токен MCP: {{ data.tokenMask }}. Полный токен не показывается.
       </p>
       <p :class="$style.note">
         Подключение не меняет настройки магазина в ЮKassa, в том числе HTTP-уведомления.
@@ -138,26 +105,26 @@ async function submit(action: 'verify' | 'save') {
 
     <template v-else>
       <p v-if="data?.status === 'disconnected'" :class="$style.note">
-        Выставление счетов заблокировано. Введите новый ключ того же магазина
-        {{ data.shopName }} (shopId {{ data.shopId }}, {{ modeLabel }}).
+        Выставление счетов заблокировано. Введите новый токен MCP.
       </p>
 
       <section id="instruction" :class="$style.block">
         <h2 :class="$style.subtitle">
-          Где взять shopId и секретный ключ
+          Где взять токен MCP
         </h2>
         <ol :class="$style.steps">
           <li>Откройте личный кабинет ЮKassa.</li>
+          <li>Перейдите в раздел «Интеграция → Доступы к магазину → Токены для MCP-сервера».</li>
           <li>
-            Перейдите в раздел
-            <a :href="YOOKASSA_INSTRUCTION_URL" target="_blank" rel="noopener noreferrer">Ключи API</a>.
+            Выпустите токен и сразу скопируйте его. Кабинет показывает токен один раз.
+            Инструкция:
+            <a :href="YOOKASSA_INSTRUCTION_URL" target="_blank" rel="noopener noreferrer">Быстрый старт MCP</a>.
           </li>
-          <li>Скопируйте shopId магазина.</li>
-          <li>Выпустите секретный ключ и скопируйте его. Ключ показывается один раз.</li>
-          <li>Выберите тестовый или боевой магазин, вставьте данные и нажмите «Проверить».</li>
+          <li>Вставьте токен и нажмите «Проверить». Система вызовет MCP tools/list.</li>
         </ol>
         <p :class="$style.note">
           Подключение не меняет настройки магазина в ЮKassa, в том числе HTTP-уведомления. Другие интеграции продолжают работать.
+          Данные чека через MCP передать нельзя.
         </p>
       </section>
 
@@ -167,36 +134,12 @@ async function submit(action: 'verify' | 'save') {
       </p>
 
       <form :class="$style.block" @submit.prevent="submit('verify')">
-        <fieldset v-if="data?.status !== 'disconnected'" :class="$style.modes">
-          <legend :class="$style.legend">
-            Режим магазина
-          </legend>
-          <label :class="$style.choice">
-            <input v-model="mode" type="radio" name="shopMode" value="test">
-            Тестовый магазин
-          </label>
-          <label :class="$style.choice">
-            <input v-model="mode" type="radio" name="shopMode" value="live">
-            Боевой магазин
-          </label>
-        </fieldset>
-        <label v-if="data?.status !== 'disconnected'" :class="$style.field">
-          shopId
-          <input
-            v-model="shopId"
-            :class="$style.input"
-            name="shopId"
-            inputmode="numeric"
-            autocomplete="off"
-            spellcheck="false"
-          >
-        </label>
         <label :class="$style.field">
-          Секретный ключ
+          Токен MCP
           <input
-            v-model="secretKey"
+            v-model="mcpToken"
             :class="$style.input"
-            name="secretKey"
+            name="mcpToken"
             type="password"
             autocomplete="off"
             spellcheck="false"
@@ -209,10 +152,10 @@ async function submit(action: 'verify' | 'save') {
 
       <form v-if="verified" :class="$style.block" @submit.prevent="submit('save')">
         <p :class="$style.ok" role="status">
-          {{ verified.shopName }}
+          Токен принят. Доступны {{ verified.tools.join(', ') }}.
         </p>
-        <p v-if="verified.receiptsNotice" :class="$style.note">
-          {{ verified.receiptsNotice }}
+        <p :class="$style.lead">
+          Маска: {{ verified.tokenMask }}
         </p>
         <UButton type="submit" :disabled="saveDisabled">
           Сохранить
@@ -229,15 +172,10 @@ async function submit(action: 'verify' | 'save') {
   color: var(--app-text);
 }
 
-.subtitle,
-.legend {
+.subtitle {
   margin: 0 0 8px;
   font-size: 18px;
   color: var(--app-text);
-}
-
-.legend {
-  font-size: 14px;
 }
 
 .lead,
@@ -253,22 +191,6 @@ async function submit(action: 'verify' | 'save') {
 
 .block {
   margin-bottom: 24px;
-}
-
-.modes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0;
-  margin: 0 0 16px;
-  border: 0;
-}
-
-.choice {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  color: var(--app-text);
 }
 
 .field {

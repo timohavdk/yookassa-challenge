@@ -12,7 +12,7 @@ import { PAYMENT_GATEWAY } from './application/payment-gateway';
 import { YooKassaModule } from '../yookassa/yookassa.module';
 import { InvoicesController } from './http/invoices.controller';
 import { HttpAgentCatalog } from './infrastructure/http-agent-catalog';
-import { LocalPaymentGateway } from './infrastructure/local-payment-gateway';
+import { McpPaymentGateway } from './infrastructure/mcp-payment-gateway';
 import { AgentMessageOrm } from './infrastructure/persistence/agent-message.orm-entity';
 import { AgentSessionOrm } from './infrastructure/persistence/agent-session.orm-entity';
 import { InvoiceLineOrm } from './infrastructure/persistence/invoice-line.orm-entity';
@@ -44,13 +44,13 @@ import { TypeOrmInvoiceStore } from './infrastructure/typeorm-invoice-store';
     DialogInvoiceQuery,
     MarkDraftsStale,
     TypeOrmInvoiceStore,
-    LocalPaymentGateway,
+    McpPaymentGateway,
     HttpAgentCatalog,
     { provide: INVOICE_STORE, useExisting: TypeOrmInvoiceStore },
-    { provide: PAYMENT_GATEWAY, useExisting: LocalPaymentGateway },
+    { provide: PAYMENT_GATEWAY, useExisting: McpPaymentGateway },
     { provide: CATALOG_SOURCE, useExisting: ReadyCatalogSource },
     { provide: AGENT_CATALOG, useExisting: HttpAgentCatalog },
   ],
-  exports: [DialogInvoiceQuery, MarkDraftsStale, LocalPaymentGateway, YooKassaModule],
+  exports: [DialogInvoiceQuery, MarkDraftsStale, YooKassaModule],
 })
 export class InvoicesModule {}

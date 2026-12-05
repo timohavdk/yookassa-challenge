@@ -10,7 +10,7 @@ import {
 /** Зеркало backend/src/invoices/contract.ts. */
 
 export const PAYMENT_DESCRIPTION_LIMIT = 128
-export const LINK_TTL_NOTICE = 'Срок ссылки задаёт ЮKassa. Пока шлюз ЮKassa не подключён, после создания платежа показывается срок локальной заглушки: 1 час.'
+export const LINK_TTL_NOTICE = 'Срок ссылки задаёт ЮKassa. Инструмент create_payment его не возвращает: в карточке показаны ссылка и статус.'
 export const YOOKASSA_REQUIRED_MESSAGE = 'Подключите ЮKassa, чтобы выставить счёт'
 export const YOOKASSA_CONNECT_PATH = '/connect/yookassa'
 export const PAYMENT_RECEIVED_TEMPLATE = 'Оплата получена. Спасибо!'
@@ -106,11 +106,6 @@ export const confirmInvoiceResponseSchema = z.object({
   alreadyConfirmed: z.boolean(),
 })
 
-export const confirmRefundResponseSchema = z.object({
-  invoice: dialogInvoiceViewSchema,
-  refund: refundDraftViewSchema,
-})
-
 export const syncInvoicesResponseSchema = z.object({
   invoices: z.array(dialogInvoiceViewSchema),
 })
@@ -180,13 +175,6 @@ export async function syncDialogInvoices(dialogId: string) {
 export async function syncInvoice(invoiceId: string) {
   return parseResponse(dialogInvoiceViewSchema, await apiFetch<unknown>(`/invoices/${encodeURIComponent(invoiceId)}/sync`, {
     method: 'POST',
-  }))
-}
-
-export async function confirmRefund(refundId: string, reason: string) {
-  return parseResponse(confirmRefundResponseSchema, await apiFetch<unknown>(`/refunds/${encodeURIComponent(refundId)}/confirm`, {
-    method: 'POST',
-    body: { reason },
   }))
 }
 

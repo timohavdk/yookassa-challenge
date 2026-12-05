@@ -6,8 +6,8 @@
     <bpmn:participant id="Participant_tg" name="Telegram Bot API" />
     <bpmn:participant id="Participant_yk" name="ЮKassa (MCP и API)" />
     <bpmn:messageFlow id="MessageFlow_1" name="get_payment через MCP" sourceRef="t_mcp" targetRef="Participant_yk" />
-    <bpmn:messageFlow id="MessageFlow_2" name="GET /payments" sourceRef="t_sync" targetRef="Participant_yk" />
-    <bpmn:messageFlow id="MessageFlow_3" name="GET /payments/{id}" sourceRef="t_sync1" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_2" name="get_payment через MCP" sourceRef="t_sync" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_3" name="get_payment через MCP" sourceRef="t_sync1" targetRef="Participant_yk" />
     <bpmn:messageFlow id="MessageFlow_4" name="«Оплата получена»" sourceRef="t_sendTpl" targetRef="Participant_tg" />
   </bpmn:collaboration>
   <bpmn:process id="Process_1" name="6.2 Проверка статуса оплаты" isExecutable="false">

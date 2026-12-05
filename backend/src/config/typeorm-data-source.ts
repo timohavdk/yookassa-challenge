@@ -7,6 +7,7 @@ import { ClientDialogs1796771200000 } from '../migrations/1796771200000-ClientDi
 import { Invoices1796944000000 } from '../migrations/1796944000000-Invoices';
 import { YooKassaConnection1797120000000 } from '../migrations/1797120000000-YooKassaConnection';
 import { YooKassaConnectionShape1797206400000 } from '../migrations/1797206400000-YooKassaConnectionShape';
+import { YooKassaMcpToken1797292800000 } from '../migrations/1797292800000-YooKassaMcpToken';
 import { InitAuth1764547200000 } from '../migrations/1764547200000-InitAuth';
 import { appConfig } from './load-config';
 
@@ -22,5 +23,6 @@ export default new DataSource({
     Invoices1796944000000,
     YooKassaConnection1797120000000,
     YooKassaConnectionShape1797206400000,
+    YooKassaMcpToken1797292800000,
   ],
 });

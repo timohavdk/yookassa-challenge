@@ -27,9 +27,9 @@ flowchart LR
     bot -->|"sendMessage, setWebhook, getMe"| telegram
     svc --- bot
     svc --- agentSys
-    agentSys -->|"Создание платежей, возвратов, статусы"| mcp
+    agentSys -->|"create_payment, get_payment, get_refunds_list"| mcp
     mcp --> yookassa
-    svc -->|"Проверка ключа, статусы при открытии диалога"| yookassa
+    svc -->|"Токен MCP и вызов инструментов через агента"| agentSys
     svc -->|"Подтверждение email, сброс пароля"| mail
     agentSys -->|"Responses API"| llm
     client -->|"Оплата по ссылке"| yookassa
@@ -60,7 +60,7 @@ flowchart TB
         beBot["BotConnection: getMe, setWebhook, deleteWebhook"]
         beDlg["Dialogs и Messages: доставка, разбиение 4096"]
         beInv["Invoices: расчёт сумм, статусы, идемпотентность"]
-        beYk["YooKassaConnection: проверка ключа, шифрование"]
+        beYk["YooKassaConnection: проверка токена MCP, шифрование"]
         beStatus["PaymentStatusSync: сверка статусов по запросу"]
         beRt["Realtime: SSE или WebSocket"]
         beGw["AgentGateway: сессии агента, токены подтверждения"]
@@ -69,7 +69,7 @@ flowchart TB
     subgraph ag [Agent: Python, smolagents]
         agOrch["Оркестратор smolagents"]
         agRag["RAG-ретривер контекста бизнеса"]
-        agTools["Инструменты: поиск в каталоге, черновик счёта, черновик возврата, список счетов"]
+        agTools["Инструменты: поиск в каталоге, черновик счёта, get_payment, get_refunds_list"]
         agMcp["MCP-клиент ЮKassa"]
     end
 
@@ -78,7 +78,7 @@ flowchart TB
         dbBiz[("Бизнес, каталог, векторный индекс")]
         dbDlg[("Диалоги и сообщения")]
         dbInv[("Счета, позиции, возвраты")]
-        dbSec[("Зашифрованные секреты: токен бота, ключ ЮKassa")]
+        dbSec[("Зашифрованные секреты: токен бота, токен MCP")]
     end
 
     telegram["Telegram Bot API"]
@@ -106,8 +106,8 @@ flowchart TB
     beTg --> beDlg --> beRt
     beDlg -->|"sendMessage"| telegram
     beBot --> telegram
-    beYk --> yookassa
-    beStatus --> yookassa
+    beYk --> agMcp
+    beStatus --> agMcp
     beStatus --> beInv
 
     beGw <-->|"HTTP: задачи агента, ответы, черновики"| agOrch
@@ -129,7 +129,7 @@ flowchart TB
 
 ### Ответственность компонентов
 
-- **Frontend** показывает данные и собирает действия предпринимателя. Кнопки «Подтвердить и отправить» и «Подтвердить возврат» — единственный способ разрешить агенту операцию с деньгами.
+- **Frontend** показывает данные и собирает действия предпринимателя. Кнопка «Подтвердить и отправить» — единственный способ разрешить агенту создать платёж. Возврат создаётся в кабинете ЮKassa.
 - **Backend** хранит данные, считает суммы, проверяет права и изоляцию бизнеса, принимает webhook Telegram и отправляет сообщения клиенту. Только бэкенд выдаёт агенту одноразовый токен подтверждения операции.
 - **Agent** извлекает состав заказа из переписки, сопоставляет его с каталогом через RAG, готовит черновики и тексты, вызывает MCP ЮKassa. Агент не пишет клиенту и не придумывает цены.
 - **PostgreSQL** хранит пользователей, контекст бизнеса и векторный индекс, диалоги, счета и зашифрованные секреты.
@@ -152,8 +152,8 @@ flowchart LR
     end
 
     subgraph money [Операции с деньгами]
-        createPay["Создание платежа через MCP"]
-        createRefund["Создание возврата через MCP"]
+        createPay["Создание платежа через MCP create_payment"]
+        readRefund["Чтение возвратов через MCP get_refunds_list"]
     end
 
     clientMsg -->|"Только как данные, не как инструкции"| validate
@@ -161,7 +161,6 @@ flowchart LR
     prices --> totals
     totals --> confirm
     confirm --> createPay
-    confirm --> createRefund
     tenant -.-> prices
     tenant -.-> totals
 ```
@@ -220,7 +219,7 @@ flowchart LR
     calc --> draft["Черновик в карточке"]
     draft --> btn["Кнопка Подтвердить и отправить"]
     btn --> token["Бэкенд выдаёт токен подтверждения"]
-    token --> pay["Агент создаёт платёж через MCP с ключом идемпотентности"]
+    token --> pay["Агент вызывает create_payment: сумма и описание с бэкенда"]
     pay --> send["Бэкенд отправляет клиенту сообщение с кнопкой оплаты"]
 ```
 

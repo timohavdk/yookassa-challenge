@@ -17,6 +17,7 @@ import { ClientDialogs1796771200000 } from './migrations/1796771200000-ClientDia
 import { Invoices1796944000000 } from './migrations/1796944000000-Invoices';
 import { YooKassaConnection1797120000000 } from './migrations/1797120000000-YooKassaConnection';
 import { YooKassaConnectionShape1797206400000 } from './migrations/1797206400000-YooKassaConnectionShape';
+import { YooKassaMcpToken1797292800000 } from './migrations/1797292800000-YooKassaMcpToken';
 import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
@@ -46,6 +47,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
         Invoices1796944000000,
         YooKassaConnection1797120000000,
         YooKassaConnectionShape1797206400000,
+        YooKassaMcpToken1797292800000,
       ],
       migrationsRun: true,
     }),

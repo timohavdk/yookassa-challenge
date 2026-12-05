@@ -5,21 +5,24 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { TELEGRAM_CLIENT, TelegramClient } from '../src/bot/application/telegram-client';
 import { configureApp } from '../src/configure-app';
+import { PAYMENT_GATEWAY, PaymentGateway } from '../src/invoices/application/payment-gateway';
 import { YOOKASSA_READINESS, YooKassaReadiness } from '../src/invoices/application/yookassa-readiness';
-import { YOOKASSA_API, YooKassaApi } from '../src/yookassa/application/yookassa-api';
+import { YOOKASSA_MCP, YooKassaMcp } from '../src/yookassa/application/yookassa-mcp';
 
 export const PASSWORD = 'secret12';
 
 export async function createTelegramApp(
   telegram: TelegramClient,
   yookassa?: YooKassaReadiness,
-  yookassaApi?: YooKassaApi,
+  mcp?: YooKassaMcp,
+  payments?: PaymentGateway,
 ): Promise<INestApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(TELEGRAM_CLIENT)
     .useValue(telegram);
   if (yookassa) builder.overrideProvider(YOOKASSA_READINESS).useValue(yookassa);
-  if (yookassaApi) builder.overrideProvider(YOOKASSA_API).useValue(yookassaApi);
+  if (mcp) builder.overrideProvider(YOOKASSA_MCP).useValue(mcp);
+  if (payments) builder.overrideProvider(PAYMENT_GATEWAY).useValue(payments);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);

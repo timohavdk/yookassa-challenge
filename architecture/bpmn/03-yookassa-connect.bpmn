@@ -4,7 +4,7 @@
     <bpmn:documentation>3. Подключение ЮKassa</bpmn:documentation>
     <bpmn:participant id="Participant_main" name="Сервис" processRef="Process_1" />
     <bpmn:participant id="Participant_yk" name="ЮKassa API" />
-    <bpmn:messageFlow id="MessageFlow_1" name="Запрос с shopId и ключом" sourceRef="t_check" targetRef="Participant_yk" />
+    <bpmn:messageFlow id="MessageFlow_1" name="tools/list с токеном MCP" sourceRef="t_check" targetRef="Participant_yk" />
     <bpmn:messageFlow id="MessageFlow_2" name="Данные магазина или 401" sourceRef="Participant_yk" targetRef="t_check" />
     <bpmn:messageFlow id="MessageFlow_3" name="401 на запрос" sourceRef="Participant_yk" targetRef="s_revoked" />
   </bpmn:collaboration>
@@ -35,15 +35,15 @@
     <bpmn:startEvent id="start" name="Открыт раздел «Платежи»">
       <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:task id="t_instr" name="Показать инструкцию: где взять shopId и ключ">
+    <bpmn:task id="t_instr" name="Показать инструкцию: где взять токен MCP">
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:userTask id="t_mode" name="Выбрать режим: тестовый или боевой">
+    <bpmn:userTask id="t_mode" name="Открыть быстрый старт MCP">
       <bpmn:incoming>Flow_2</bpmn:incoming>
       <bpmn:outgoing>Flow_3</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:userTask id="t_keys" name="Ввести shopId и секретный ключ">
+    <bpmn:userTask id="t_keys" name="Ввести токен MCP">
       <bpmn:incoming>Flow_3</bpmn:incoming>
       <bpmn:incoming>Flow_7</bpmn:incoming>
       <bpmn:outgoing>Flow_4</bpmn:outgoing>
@@ -62,11 +62,11 @@
       <bpmn:incoming>Flow_6</bpmn:incoming>
       <bpmn:outgoing>Flow_7</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:task id="t_shop" name="Показать название магазина и режим чеков">
+    <bpmn:task id="t_shop" name="Показать, что tools/list принял токен">
       <bpmn:incoming>Flow_8</bpmn:incoming>
       <bpmn:outgoing>Flow_9</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:exclusiveGateway id="gw_receipt" name="Магазин отправляет чеки?">
+    <bpmn:exclusiveGateway id="gw_receipt" name="В списке есть create_payment?">
       <bpmn:incoming>Flow_9</bpmn:incoming>
       <bpmn:outgoing>Flow_10</bpmn:outgoing>
       <bpmn:outgoing>Flow_11</bpmn:outgoing>
@@ -84,14 +84,14 @@
       <bpmn:incoming>Flow_13</bpmn:incoming>
       <bpmn:outgoing>Flow_14</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:serviceTask id="t_store" name="Сохранить shopId и зашифрованный ключ">
+    <bpmn:serviceTask id="t_store" name="Сохранить зашифрованный токен MCP">
       <bpmn:incoming>Flow_14</bpmn:incoming>
       <bpmn:outgoing>Flow_15</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:endEvent id="end" name="ЮKassa подключена">
       <bpmn:incoming>Flow_15</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:startEvent id="s_revoked" name="ЮKassa отклонила ключ">
+    <bpmn:startEvent id="s_revoked" name="ЮKassa отклонила токен MCP">
       <bpmn:outgoing>Flow_16</bpmn:outgoing>
       <bpmn:messageEventDefinition id="MED_s_revoked" />
     </bpmn:startEvent>
@@ -99,7 +99,7 @@
       <bpmn:incoming>Flow_16</bpmn:incoming>
       <bpmn:outgoing>Flow_17</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:userTask id="t_newKey" name="Ввести новый ключ того же магазина">
+    <bpmn:userTask id="t_newKey" name="Ввести новый токен MCP">
       <bpmn:incoming>Flow_17</bpmn:incoming>
       <bpmn:outgoing>Flow_18</bpmn:outgoing>
     </bpmn:userTask>

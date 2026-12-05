@@ -1,40 +1,28 @@
+import { ApiException } from '../../common/api.exception';
 import { expectCode } from '../../../test/expect-api-error';
-import { FakeYooKassa, MemoryYooKassaShops } from '../../../test/yookassa-fakes';
+import { FakeYooKassaMcp, MemoryYooKassaShops } from '../../../test/yookassa-fakes';
 import { SecretBox } from '../../bot/domain/secret-box';
 import {
-  INVALID_KEY_CODE,
-  MODE_MISMATCH_CODE,
-  RECEIPTS_NOTICE,
-  SHOP_CHANGE_CODE,
+  INVALID_TOKEN_CODE,
+  MCP_TOOLS_MISSING_CODE,
   YOOKASSA_INSTRUCTION_URL,
-  maskSecretKey,
+  maskMcpToken,
 } from '../contract';
 import { GetYooKassa } from './get-yookassa';
 import { SaveYooKassa } from './save-yookassa';
-import { ShopProfile } from './yookassa-api';
-import { YooKassaEvents } from './yookassa-events';
 import { StoredYooKassaReadiness } from './stored-yookassa-readiness';
 import { VerifyYooKassa } from './verify-yookassa';
+import { YooKassaEvents } from './yookassa-events';
+import { McpToolCall } from './mcp-tool-call';
+import { McpPaymentGateway } from '../../invoices/infrastructure/mcp-payment-gateway';
 
-const SECRET = 'test_SuperSecretKeyValue1234';
-const OTHER_SECRET = 'live_OtherSecretKeyValue5678';
-const SHOP: ShopProfile = {
-  shopId: '123456',
-  shopName: 'Пекарня Север',
-  mode: 'test',
-  receiptsEnabled: true,
-};
-const OTHER: ShopProfile = {
-  shopId: '654321',
-  shopName: 'Другой магазин',
-  mode: 'live',
-  receiptsEnabled: false,
-};
+const TOKEN = 'test_SuperSecretKeyValue1234';
+const OTHER = 'live_OtherSecretKeyValue5678';
 
-describe('подключение ЮKassa', () => {
+describe('подключение ЮKassa токеном MCP', () => {
   const box = new SecretBox(Buffer.alloc(32, 7));
   let shops: MemoryYooKassaShops;
-  let api: FakeYooKassa;
+  let mcp: FakeYooKassaMcp;
   let events: YooKassaEvents;
   let verify: VerifyYooKassa;
   let save: SaveYooKassa;
@@ -43,96 +31,79 @@ describe('подключение ЮKassa', () => {
 
   beforeEach(() => {
     shops = new MemoryYooKassaShops();
-    api = new FakeYooKassa();
+    mcp = new FakeYooKassaMcp();
     events = new YooKassaEvents();
-    api.allow(SECRET, SHOP);
-    api.allow(OTHER_SECRET, OTHER);
-    verify = new VerifyYooKassa(shops, api, box, events);
-    save = new SaveYooKassa(shops, api, box, events);
-    readiness = new StoredYooKassaReadiness(shops, api, box, events);
+    mcp.allow(TOKEN);
+    mcp.allow(OTHER);
+    verify = new VerifyYooKassa(shops, mcp, box, events);
+    save = new SaveYooKassa(shops, mcp, box, events);
+    readiness = new StoredYooKassaReadiness(shops, mcp, box, events);
     seen.length = 0;
     events.subscribe('biz-1', (event) => seen.push(event));
   });
 
-  it('masks the secret and rejects an empty shop id before calling YooKassa', async () => {
-    expect(maskSecretKey(SECRET)).toBe('test****1234');
-    expect(maskSecretKey(SECRET)).not.toContain('SuperSecret');
-    await expectCode(verify.execute('biz-1', { shopId: 'abc', secretKey: SECRET, mode: 'test' }), 422, 'invalid_shop_id');
-    expect(api.calls).toHaveLength(0);
+  it('masks the token and rejects an empty token before calling MCP', async () => {
+    expect(maskMcpToken(TOKEN)).toBe('test****1234');
+    expect(maskMcpToken(TOKEN)).not.toContain('SuperSecret');
+    await expectCode(verify.execute('biz-1', { mcpToken: 'bad token' }), 422, 'invalid_mcp_token');
+    expect(mcp.calls).toHaveLength(0);
     expect(shops.rows).toHaveLength(0);
   });
 
-  it('returns the shop name and the receipts notice without saving', async () => {
+  it('lists payment tools without saving', async () => {
     await expect(verify.execute('biz-1', credentials())).resolves.toEqual({
-      shopId: '123456',
-      shopName: 'Пекарня Север',
-      mode: 'test',
-      receiptsEnabled: true,
-      receiptsNotice: RECEIPTS_NOTICE,
+      tokenMask: 'test****1234',
+      tools: expect.arrayContaining(['create_payment', 'get_payment']),
     });
     expect(shops.rows).toHaveLength(0);
+    expect(mcp.calls).toEqual(['tools/list']);
   });
 
-  it('points an invalid key to the instruction and does not save it', async () => {
-    const error = await rejected(verify.execute('biz-1', credentials('missing-key')));
+  it('points an invalid token to the instruction and does not save it', async () => {
+    const error = await rejected(verify.execute('biz-1', credentials('missing-token')));
     expect(error).toMatchObject({
-      code: INVALID_KEY_CODE,
+      code: INVALID_TOKEN_CODE,
       instructionUrl: YOOKASSA_INSTRUCTION_URL,
     });
-    expect(JSON.stringify(error)).not.toContain('missing-key');
+    expect(JSON.stringify(error)).not.toContain('missing-token');
     expect(shops.rows).toHaveLength(0);
   });
 
-  it('rejects a live key for a test shop', async () => {
-    await expectCode(
-      verify.execute('biz-1', { shopId: '123456', secretKey: SECRET, mode: 'live' }),
-      422,
-      MODE_MISMATCH_CODE,
-    );
+  it('rejects a token whose tool list has no payment tools', async () => {
+    mcp.tools = ['get_refund'];
+    await expectCode(verify.execute('biz-1', credentials()), 422, MCP_TOOLS_MISSING_CODE);
     expect(shops.rows).toHaveLength(0);
   });
 
-  it('stores only the encrypted key and reports the shop as connected', async () => {
+  it('stores only the encrypted token and reports the connection', async () => {
     const view = await save.execute('biz-1', credentials());
-    expect(view).toMatchObject({
+    expect(view).toEqual({
       status: 'connected',
-      shopId: '123456',
-      shopName: 'Пекарня Север',
-      mode: 'test',
-      receiptsEnabled: true,
-      secretKeyMask: 'test****1234',
+      tokenMask: 'test****1234',
     });
     expect(JSON.stringify(view)).not.toContain('SuperSecret');
     const row = shops.rows[0];
-    expect(row?.secretCiphertext).not.toContain(SECRET);
-    expect(box.open(row?.secretCiphertext ?? '')).toBe(SECRET);
+    expect(row?.secretCiphertext).not.toContain(TOKEN);
+    expect(box.open(row?.secretCiphertext ?? '')).toBe(TOKEN);
     expect(seen).toEqual([{ status: 'connected' }]);
-    await expect(new GetYooKassa(shops).execute('biz-1')).resolves.toMatchObject({
+    await expect(new GetYooKassa(shops).execute('biz-1')).resolves.toEqual({
       status: 'connected',
-      secretKeyMask: 'test****1234',
+      tokenMask: 'test****1234',
     });
   });
 
-  it('refuses another shop and replaces the key of the same shop', async () => {
+  it('replaces the stored token with another valid MCP token', async () => {
     await save.execute('biz-1', credentials());
-    await expectCode(verify.execute('biz-1', {
-      shopId: OTHER.shopId,
-      secretKey: OTHER_SECRET,
-      mode: 'live',
-    }), 409, SHOP_CHANGE_CODE);
-    expect(shops.rows).toHaveLength(1);
-    expect(shops.rows[0]?.shopId).toBe('123456');
-
-    api.allow('test_RotatedSecretKey9999', SHOP);
-    const replaced = await verify.execute('biz-1', credentials('test_RotatedSecretKey9999'));
-    expect(replaced.shopName).toBe('Пекарня Север');
-    expect(box.open(shops.rows[0]?.secretCiphertext ?? '')).toBe('test_RotatedSecretKey9999');
+    const replaced = await verify.execute('biz-1', credentials(OTHER));
+    expect(replaced.tokenMask).toBe(maskMcpToken(OTHER));
+    expect(box.open(shops.rows[0]?.secretCiphertext ?? '')).toBe(OTHER);
     expect(shops.rows[0]?.status).toBe('connected');
+    expect(shops.rows).toHaveLength(1);
   });
 
-  it('disconnects the shop when the stored key is rejected and blocks invoicing', async () => {
+  it('disconnects a revoked token and blocks invoicing until a new token is saved', async () => {
     await save.execute('biz-1', credentials());
-    api.unauthorized = true;
+    mcp.unauthorized = true;
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: false,
       receiptsEnabled: false,
@@ -140,52 +111,76 @@ describe('подключение ЮKassa', () => {
     expect(shops.rows[0]?.status).toBe('disconnected');
     expect(seen).toContainEqual({ status: 'disconnected' });
 
-    api.unauthorized = false;
-    const calls = api.calls.length;
+    mcp.unauthorized = false;
+    const calls = mcp.calls.length;
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: false,
       receiptsEnabled: false,
     });
-    expect(api.calls).toHaveLength(calls);
+    expect(mcp.calls).toHaveLength(calls);
 
-    api.allow('test_RotatedSecretKey9999', SHOP);
+    mcp.allow('test_RotatedSecretKey9999');
     await verify.execute('biz-1', credentials('test_RotatedSecretKey9999'));
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: true,
-      receiptsEnabled: true,
+      receiptsEnabled: false,
     });
   });
 
-  it('keeps the shop connected when YooKassa does not answer', async () => {
+  it('keeps the connection when MCP does not answer', async () => {
     await save.execute('biz-1', credentials());
-    api.down = true;
+    mcp.down = true;
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: true,
-      receiptsEnabled: true,
+      receiptsEnabled: false,
     });
     expect(shops.rows[0]?.status).toBe('connected');
   });
 
-  it('shows an empty connection before the shop is saved', async () => {
-    await expect(new GetYooKassa(shops).execute('biz-1')).resolves.toMatchObject({ status: 'empty' });
+  it('shows an empty connection before the token is saved', async () => {
+    await expect(new GetYooKassa(shops).execute('biz-1')).resolves.toEqual({
+      status: 'empty',
+      tokenMask: '',
+    });
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: false,
       receiptsEnabled: false,
     });
-    expect(api.calls).toHaveLength(0);
+    expect(mcp.calls).toHaveLength(0);
+  });
+
+  it('creates a payment and reads it through MCP without putting the token in the result', async () => {
+    await save.execute('biz-1', credentials());
+    const gateway = new McpPaymentGateway(new McpToolCall(shops, mcp, box, events));
+    const created = await gateway.createPayment({
+      businessId: 'biz-1',
+      idempotencyKey: 'draft-1',
+      amount: '10.00',
+      description: 'Тест оплаты через MCP',
+    });
+    expect(created).toEqual({
+      ok: true,
+      paymentId: 'pay_1',
+      confirmationUrl: 'https://yookassa.ru/checkout/pay_1',
+      expiresAt: null,
+    });
+    expect(JSON.stringify(created)).not.toContain('SuperSecret');
+    await expect(gateway.getPayment('biz-1', 'pay_1')).resolves.toMatchObject({ status: 'succeeded' });
+    expect(mcp.calls).toContain('create_payment');
+    expect(mcp.calls).toContain('get_payment');
   });
 });
 
-function credentials(secretKey = SECRET) {
-  return { shopId: '123456', secretKey, mode: 'test' as const };
+function credentials(mcpToken = TOKEN) {
+  return { mcpToken };
 }
 
-async function rejected(run: Promise<unknown>) {
+async function rejected(promise: Promise<unknown>): Promise<Record<string, unknown>> {
   try {
-    await run;
-    throw new Error('expected rejection');
+    await promise;
   } catch (error) {
-    if (error instanceof Error && error.message === 'expected rejection') throw error;
-    return (error as { getResponse(): unknown }).getResponse();
+    expect(error).toBeInstanceOf(ApiException);
+    return (error as ApiException).getResponse() as Record<string, unknown>;
   }
+  throw new Error('expected a rejection');
 }

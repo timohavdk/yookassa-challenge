@@ -24,7 +24,6 @@ export interface AppConfig {
   secretsKey: string;
   telegramWebhookBaseUrl: string;
   telegramApiBase: string;
-  yookassaApiBase: string;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

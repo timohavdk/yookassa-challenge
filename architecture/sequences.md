@@ -8,9 +8,8 @@
 - **Frontend** — Nuxt-приложение.
 - **Backend** — NestJS API, webhook Telegram, расчёт сумм, хранение статусов.
 - **DB** — PostgreSQL.
-- **Агент** — Python-сервис на smolagents с RAG и MCP-клиентом.
-- **MCP ЮKassa** — MCP-сервер, через который агент создаёт платежи и возвраты и запрашивает статусы.
-- **ЮKassa API** — прямые запросы бэкенда (проверка ключа, сверка статусов при открытии диалога).
+- **Агент** — Python-сервис на smolagents с RAG и единственным MCP-клиентом ЮKassa.
+- **MCP ЮKassa** — MCP-сервер `https://mcp.yookassa.ru`. Через него создаётся платёж (`create_payment`) и читаются платёж (`get_payment`) и возвраты (`get_refunds_list`). Токен MCP расшифровывает бэкенд и передаёт агенту только на время вызова, не в промпт и не в логи.
 - **Telegram** — Bot API.
 - **Клиент** — пишет в бота.
 - **Почта** — сервис отправки писем.
@@ -236,7 +235,7 @@ sequenceDiagram
 
     Note over O,FE: Шаг 3. ЮKassa (use-case 3)
     alt Подключает
-        O->>FE: shopId и секретный ключ
+        O->>FE: Токен MCP
         FE->>BE: Подключить ЮKassa
     else Пропускает
         O->>FE: «Пропустить»
@@ -312,47 +311,47 @@ sequenceDiagram
     participant FE as Frontend
     participant BE as Backend
     participant DB as DB
-    participant YK as ЮKassa API
+    participant AG as Агент
+    participant MCP as MCP ЮKassa
 
     O->>FE: Раздел «Платежи»
-    FE-->>O: Инструкция: где взять shopId и секретный ключ
-    O->>FE: Режим (тест или боевой), shopId, секретный ключ
-    FE->>BE: POST /yookassa/verify
-    BE->>YK: GET /me (Basic auth shopId:key)
-    alt Неверный ключ
-        YK-->>BE: 401
-        BE-->>FE: Ошибка доступа
+    FE-->>O: Инструкция: Интеграция → Доступы к магазину → Токены для MCP-сервера
+    O->>FE: Токен MCP
+    FE->>BE: POST /yookassa/verify {mcpToken}
+    BE->>AG: tools/list, токен только в заголовке вызова
+    AG->>MCP: tools/list (Bearer)
+    alt Неверный токен
+        MCP-->>AG: Ошибка авторизации
+        AG-->>BE: unauthorized
+        BE-->>FE: Ошибка, токен не сохранён
         FE-->>O: Ошибка и ссылка на инструкцию
-    else Ключ верный
-        YK-->>BE: Магазин, режим, настройки фискализации
-        BE-->>FE: Название магазина, отправляет ли чеки
-        FE-->>O: Название магазина
-        opt Магазин отправляет чеки
-            FE-->>O: В счетах будут обязательны контакт покупателя и НДС
-        end
+    else В списке есть create_payment и get_payment
+        MCP-->>AG: Имена инструментов
+        AG-->>BE: Список инструментов
+        BE-->>FE: Маска токена и имена инструментов
         O->>FE: «Сохранить»
-        FE->>BE: POST /yookassa
-        BE->>DB: Сохранить shopId и зашифрованный ключ
-        Note over BE,YK: Настройки магазина и HTTP-уведомления не меняются
+        FE->>BE: POST /yookassa {mcpToken}
+        BE->>AG: tools/list ещё раз
+        AG->>MCP: tools/list
+        BE->>DB: Зашифрованный токен и маска
+        Note over BE,MCP: Настройки магазина и HTTP-уведомления не меняются
         BE-->>FE: 200
-        FE-->>O: «ЮKassa подключена», ключ показан замаскированным
+        FE-->>O: «ЮKassa подключена», токен показан замаскированным
     end
 
-    Note over O,YK: Ключ отозван
-    BE->>YK: Любой запрос (статус, платёж)
-    YK-->>BE: 401
+    Note over O,MCP: Токен отозван
+    BE->>AG: Следующий вызов MCP
+    AG->>MCP: tools/list или tools/call
+    MCP-->>AG: Ошибка авторизации
     BE->>DB: yookassa_status = disconnected
     BE-->>FE: Realtime: ЮKassa отключена
     FE-->>O: Баннер «ЮKassa отключена», выставление счетов заблокировано
-    O->>FE: Новый ключ того же магазина
+    O->>FE: Новый токен MCP
     FE->>BE: POST /yookassa/verify
-    BE->>YK: GET /me
-    alt shopId совпадает
-        BE->>DB: Обновить ключ, статус connected
-        FE-->>O: Баннер скрыт
-    else Другой магазин
-        BE-->>FE: 409 Сменить магазин нельзя
-    end
+    BE->>AG: tools/list
+    AG->>MCP: tools/list
+    BE->>DB: Заменить токен, статус connected
+    FE-->>O: Баннер скрыт
 ```
 
 ## 4. Подключение чат-бота
@@ -458,7 +457,8 @@ sequenceDiagram
     participant FE as Frontend
     participant BE as Backend
     participant DB as DB
-    participant YK as ЮKassa API
+    participant AG as Агент
+    participant MCP as MCP ЮKassa
     participant TG as Telegram
     actor C as Клиент
 
@@ -467,9 +467,11 @@ sequenceDiagram
     BE->>DB: История, клиент, счета
     BE-->>FE: Данные диалога
     FE->>BE: POST /dialogs/{id}/read
-    par Сверка статусов неоплаченных счетов
+    par Сверка статусов неоплаченных счетов без диалога с моделью
         FE->>BE: POST /dialogs/{id}/invoices/sync
-        BE->>YK: GET /payments/{id} по каждому неоплаченному
+        BE->>AG: get_payment, токен только в заголовке вызова
+        AG->>MCP: tools/call get_payment
+        MCP-->>AG: status
         BE->>DB: Обновить статусы и время проверки
         BE-->>FE: Статусы счетов
     end
@@ -542,7 +544,7 @@ sequenceDiagram
             AG-->>FE: Подсказка о скидке
             O->>FE: Вводит размер скидки в карточке
         end
-        opt Не хватает данных (позиция, количество, контакт для чека)
+        opt Не хватает данных (позиция, количество)
             alt Вопрос предпринимателю
                 AG-->>FE: Уточняющий вопрос
                 O->>FE: Ответ
@@ -557,7 +559,7 @@ sequenceDiagram
                 BE->>AG: Новое сообщение клиента
             end
         end
-        AG-->>FE: Черновик: позиции, цены, скидка, итог, описание до 128 символов, контакт, срок ссылки
+        AG-->>FE: Черновик: позиции, цены, скидка, итог, описание до 128 символов
         FE-->>O: Карточка, ручные позиции и цены подсвечены
 
         loop Правки
@@ -585,26 +587,24 @@ sequenceDiagram
         alt Повторное нажатие
             BE-->>FE: Существующий счёт, второй платёж не создаётся
         else Первое подтверждение
-            BE->>BE: Выдать одноразовый токен подтверждения
-            BE->>AG: Создать платёж (draftId, токен)
-            AG->>BE: Проверить токен и получить итоговые данные
-            BE-->>AG: Сумма, описание, чек, Idempotence-Key
-            AG->>MCP: create_payment (amount, description, receipt, confirmation redirect, Idempotence-Key)
+            BE->>BE: Черновик ещё не подтверждён, сумма и описание уже посчитаны
+            BE->>AG: create_payment, токен MCP только в заголовке вызова
+            AG->>MCP: tools/call create_payment (amount, description)
             alt Ошибка ЮKassa
                 MCP-->>AG: Ошибка
-                AG-->>BE: Причина
+                AG-->>BE: Причина без токена
                 BE->>DB: Черновик сохранён
                 BE-->>FE: Ошибка
                 FE-->>O: Причина ошибки, счёт не отправлен
             else Платёж создан
-                MCP-->>AG: payment_id, confirmation_url, expires_at
+                MCP-->>AG: id, status, confirmation_url
                 AG-->>BE: Данные платежа
-                BE->>DB: Статус «Ожидает оплаты», payment_id, ссылка, срок
+                BE->>DB: Статус «Ожидает оплаты», payment_id, ссылка
                 BE->>TG: sendMessage (состав, сумма, inline-кнопка «Оплатить»)
                 alt Доставлено
                     TG->>C: Счёт с кнопкой оплаты
                     BE-->>FE: Счёт отправлен
-                    FE-->>O: «Ожидает оплаты до ...»
+                    FE-->>O: «Ожидает оплаты», ссылка на оплату
                 else Клиент заблокировал бота
                     TG-->>BE: 403
                     BE-->>FE: Не доставлено
@@ -639,19 +639,19 @@ sequenceDiagram
     AG-->>FE: Черновик замены
     O->>FE: «Подтвердить и отправить»
     FE->>BE: POST /invoices/{draftId}/confirm
-    BE->>AG: Создать платёж (токен)
-    AG->>MCP: create_payment
-    MCP-->>AG: Новый payment_id и ссылка
+    BE->>AG: create_payment, токен MCP только в заголовке вызова
+    AG->>MCP: tools/call create_payment
+    MCP-->>AG: Новый id и confirmation_url
     AG-->>BE: Данные платежа
     BE->>DB: Новый счёт «Ожидает оплаты», счёт N «Заменён»
-    Note over BE,MCP: Старый платёж через API не отменяется, он истечёт сам
+    Note over BE,MCP: Старый платёж через MCP не отменяется, он истечёт сам
     BE->>TG: sendMessage (новый счёт, старая ссылка неактуальна)
     TG->>C: Новый счёт
 
     Note over O,C: Клиент всё же оплатил старую ссылку
     BE->>DB: При сверке статусов счёт N оказался оплачен
     BE-->>FE: Предупреждение о двойной оплате
-    FE-->>O: «Клиент оплатил заменённый счёт», предложение оформить возврат (6.3)
+    FE-->>O: «Клиент оплатил заменённый счёт», предложение оформить возврат в кабинете и проверить его (6.3)
 ```
 
 ## 6.2 Проверка статуса оплаты
@@ -667,9 +667,8 @@ sequenceDiagram
     participant DB as DB
     participant AG as Агент
     participant MCP as MCP ЮKassa
-    participant YK as ЮKassa API
 
-    C->>YK: Оплачивает по ссылке
+    C->>MCP: Оплачивает по ссылке на стороне ЮKassa
     C->>TG: «Оплатил»
     TG->>BE: Webhook, сообщение в диалог
 
@@ -679,7 +678,7 @@ sequenceDiagram
         BE->>AG: Запрос
         AG->>BE: Счета диалога (tool)
         BE-->>AG: Неоплаченные счета с payment_id
-        AG->>MCP: get_payment(payment_id)
+        AG->>MCP: tools/call get_payment
         MCP-->>AG: status
         AG->>BE: Сохранить статус (tool)
         BE->>DB: Статус и время проверки
@@ -689,15 +688,18 @@ sequenceDiagram
         FE->>BE: POST /invoices/sync
         BE->>DB: Неоплаченные и заменённые счета бизнеса
         loop Каждый счёт
-            BE->>YK: GET /payments/{id}
-            YK-->>BE: status
+            BE->>AG: get_payment без диалога с моделью
+            AG->>MCP: tools/call get_payment
+            MCP-->>AG: status
         end
         BE->>DB: Статусы и время проверки
         BE-->>FE: Обновлённые статусы
     else Кнопка «Обновить»
         O->>FE: «Обновить» рядом со статусом
         FE->>BE: POST /invoices/{id}/sync
-        BE->>YK: GET /payments/{id}
+        BE->>AG: get_payment без диалога с моделью
+        AG->>MCP: tools/call get_payment
+        MCP-->>AG: status
         BE->>DB: Статус и время проверки
         BE-->>FE: Статус
     end
@@ -733,40 +735,27 @@ sequenceDiagram
     participant TG as Telegram
     actor C as Клиент
 
-    O->>FE: «Оформи возврат по счёту N» (полный или по позициям)
+    Note over O,MCP: Возврат создаётся в личном кабинете ЮKassa, не через MCP
+    O->>FE: «Проверь возврат по счёту N»
     FE->>BE: Сообщение агенту
-    BE->>AG: Запрос
-    AG->>BE: Создать черновик возврата {invoice_id, items, reason} (tool)
-    BE->>DB: Счёт оплачен? Остаток к возврату?
-    alt Счёт не оплачен или возвращать нечего
-        BE-->>AG: Отказ с причиной
-        AG-->>FE: Объяснение
-    else Можно вернуть
-        BE->>DB: Сумма возврата по позициям, черновик
-        BE-->>AG: Черновик с суммой
-        AG-->>FE: Черновик: сумма, позиции, причина
-        O->>FE: «Подтвердить возврат»
-        FE->>BE: POST /refunds/{draftId}/confirm
-        BE->>BE: Одноразовый токен подтверждения
-        BE->>AG: Создать возврат (токен)
-        AG->>BE: Проверить токен, получить данные
-        BE-->>AG: payment_id, сумма, чек возврата, Idempotence-Key
-        AG->>MCP: create_refund
-        alt Ошибка
-            MCP-->>AG: Ошибка
-            AG-->>FE: Причина, черновик сохранён
-        else Возврат создан
-            MCP-->>AG: refund_id, status
-            AG-->>BE: Данные возврата
-            BE->>DB: Статус счёта «Возвращён» или «Частично возвращён»
-            BE-->>FE: Обновлённый статус
-            FE-->>O: Статус счёта, кнопка шаблона уведомления
-            opt Предприниматель уведомляет клиента
-                O->>FE: «Отправить уведомление о возврате»
-                FE->>BE: POST /dialogs/{id}/templates/refund
-                BE->>TG: sendMessage (шаблон)
-                TG->>C: Уведомление о возврате
-            end
+    BE->>AG: get_refunds_list, токен MCP только в заголовке вызова
+    AG->>MCP: tools/call get_refunds_list (payment_id)
+    alt Счёт не оплачен
+        BE-->>FE: Объяснение
+    else Возвратов нет
+        MCP-->>AG: Пустой список
+        AG-->>FE: Возврат создаётся в кабинете ЮKassa
+    else Возвраты есть
+        MCP-->>AG: id, payment_id, status, amount
+        AG-->>BE: Список возвратов
+        BE->>DB: Статус «Возвращён» или «Частично возвращён»
+        BE-->>FE: Обновлённый статус
+        FE-->>O: Суммы и статус, кнопка шаблона уведомления
+        opt Предприниматель уведомляет клиента
+            O->>FE: «Отправить уведомление о возврате»
+            FE->>BE: POST /dialogs/{id}/templates/refund
+            BE->>TG: sendMessage (шаблон)
+            TG->>C: Уведомление о возврате
         end
     end
 ```

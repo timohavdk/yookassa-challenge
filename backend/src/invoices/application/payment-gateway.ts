@@ -1,20 +1,20 @@
 /**
- * Точка расширения для платежей.
- * Реализация не ходит в ЮKassa и не вызывает MCP: сеть появится вместе с подключением магазина.
+ * Платежи и чтение возвратов идут через MCP ЮKassa.
+ * Создать возврат через MCP нельзя.
  */
 
 export interface CreatePaymentInput {
+  businessId: string;
   idempotencyKey: string;
   amount: string;
   description: string;
-  receiptContact: string | null;
 }
 
 export type CreatePaymentResult = {
   ok: true;
   paymentId: string;
   confirmationUrl: string;
-  expiresAt: string;
+  expiresAt: string | null;
 } | {
   ok: false;
   message: string;
@@ -25,24 +25,23 @@ export interface PaymentSnapshot {
   checkedAt: string;
 }
 
-export interface CreateRefundInput {
-  idempotencyKey: string;
-  paymentId: string;
+export class PaymentLookupFailed extends Error {
+  constructor(readonly disconnected: boolean) {
+    super(disconnected ? 'yookassa disconnected' : 'yookassa unavailable');
+    this.name = 'PaymentLookupFailed';
+  }
+}
+
+export interface ObservedRefund {
+  id: string;
+  status: string;
   amount: string;
 }
 
-export type CreateRefundResult = {
-  ok: true;
-  refundId: string;
-} | {
-  ok: false;
-  message: string;
-};
-
 export interface PaymentGateway {
   createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult>;
-  getPayment(paymentId: string): Promise<PaymentSnapshot>;
-  createRefund(input: CreateRefundInput): Promise<CreateRefundResult>;
+  getPayment(businessId: string, paymentId: string): Promise<PaymentSnapshot>;
+  listRefunds(businessId: string, paymentId: string): Promise<ObservedRefund[]>;
 }
 
 export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');

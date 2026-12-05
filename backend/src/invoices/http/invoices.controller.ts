@@ -78,9 +78,4 @@ export class InvoicesController {
     return this.agent.confirm(await this.lookup.idForUser(user.id), id);
   }
 
-  @Post('refunds/:id/confirm')
-  @HttpCode(200)
-  async confirmRefund(@AuthUser() user: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
-    return this.agent.confirmRefund(await this.lookup.idForUser(user.id), id, body);
-  }
 }

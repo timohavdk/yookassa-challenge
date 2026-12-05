@@ -137,7 +137,7 @@ watch(() => data.value?.messages.length, async () => {
             <a v-if="invoice.confirmationUrl && invoice.deliveryFailure" :href="invoice.confirmationUrl">Ссылка на оплату</a>
             <span v-if="invoice.doublePaid" role="alert">Клиент оплатил заменённый счёт</span>
             <button v-if="invoice.doublePaid" type="button" @click="emit('openAgent')">
-              Оформить возврат
+              Проверить возврат
             </button>
             <button type="button" @click="refreshInvoice(invoice.id)">
               Обновить

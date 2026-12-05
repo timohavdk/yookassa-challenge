@@ -2,62 +2,42 @@
  * Контракт use-case «Подключение ЮKassa».
  * Зеркало запроса и ответа: frontend/app/shared/api/yookassa.ts и agent/contract.py.
  *
- * Секретный ключ в ответах не возвращается — только маска.
+ * Токен MCP в ответах не возвращается — только маска.
  * Подключение не меняет настройки магазина в ЮKassa, в том числе HTTP-уведомления.
  */
 
-export const YOOKASSA_INSTRUCTION_URL = 'https://yookassa.ru/my/merchant/integration/api-keys';
-
-export const SHOP_MODES = ['test', 'live'] as const;
-export type ShopMode = (typeof SHOP_MODES)[number];
+export const YOOKASSA_INSTRUCTION_URL = 'https://yookassa.ru/developers/payment-acceptance/integration-scenarios/mcp-server/quick-start';
+export const YOOKASSA_MCP_URL = 'https://mcp.yookassa.ru';
 
 export const YOOKASSA_CONNECTION_STATUSES = ['empty', 'connected', 'disconnected'] as const;
 export type YooKassaConnectionStatus = (typeof YOOKASSA_CONNECTION_STATUSES)[number];
 
-export const SHOP_ID_PATTERN = /^\d{1,20}$/;
+export const REQUIRED_MCP_TOOLS = ['create_payment', 'get_payment'] as const;
 
-export const INVALID_KEY_CODE = 'invalid_key';
-export const INVALID_KEY_MESSAGE = 'Секретный ключ недействителен';
-export const SHOP_ID_INVALID_CODE = 'invalid_shop_id';
-export const SHOP_ID_INVALID_MESSAGE = 'Укажите shopId магазина';
-export const SECRET_KEY_INVALID_CODE = 'invalid_secret_key';
-export const SECRET_KEY_INVALID_MESSAGE = 'Укажите секретный ключ';
-export const MODE_INVALID_CODE = 'invalid_mode';
-export const MODE_INVALID_MESSAGE = 'Выберите тестовый или боевой магазин';
-export const MODE_MISMATCH_CODE = 'mode_mismatch';
-export const MODE_MISMATCH_MESSAGE = 'Режим не совпадает с магазином ЮKassa';
-export const SHOP_CHANGE_CODE = 'shop_change_forbidden';
-export const SHOP_CHANGE_MESSAGE = 'Сменить магазин нельзя';
-export const SHOP_DISABLED_CODE = 'shop_disabled';
-export const SHOP_DISABLED_MESSAGE = 'Магазин ЮKassa отключён';
+export const INVALID_TOKEN_CODE = 'invalid_token';
+export const INVALID_TOKEN_MESSAGE = 'Токен MCP недействителен';
+export const MCP_TOKEN_INVALID_CODE = 'invalid_mcp_token';
+export const MCP_TOKEN_INVALID_MESSAGE = 'Укажите токен MCP';
+export const MCP_TOOLS_MISSING_CODE = 'mcp_tools_missing';
+export const MCP_TOOLS_MISSING_MESSAGE = 'MCP-сервер не отдал инструменты платежа';
 export const YOOKASSA_UNAVAILABLE_CODE = 'yookassa_unavailable';
 export const YOOKASSA_UNAVAILABLE_MESSAGE = 'ЮKassa не ответила';
-export const RECEIPTS_NOTICE = 'Магазин отправляет чеки через ЮKassa. В счетах будут обязательны контакт покупателя и ставки НДС.';
 
 export const YOOKASSA_CHANGED_EVENT = 'yookassa-changed';
 export const YOOKASSA_EVENTS_PATH = '/yookassa/events';
 
 export interface VerifyYooKassaRequest {
-  shopId: string;
-  secretKey: string;
-  mode: ShopMode;
+  mcpToken: string;
 }
 
 export interface VerifyYooKassaResponse {
-  shopId: string;
-  shopName: string;
-  mode: ShopMode;
-  receiptsEnabled: boolean;
-  receiptsNotice: string | null;
+  tokenMask: string;
+  tools: string[];
 }
 
 export interface YooKassaView {
   status: YooKassaConnectionStatus;
-  shopId: string | null;
-  shopName: string;
-  mode: ShopMode | null;
-  receiptsEnabled: boolean;
-  secretKeyMask: string;
+  tokenMask: string;
 }
 
 export interface YooKassaChangedEvent {
@@ -67,20 +47,16 @@ export interface YooKassaChangedEvent {
 export function emptyYooKassaView(): YooKassaView {
   return {
     status: 'empty',
-    shopId: null,
-    shopName: '',
-    mode: null,
-    receiptsEnabled: false,
-    secretKeyMask: '',
+    tokenMask: '',
   };
 }
 
-export function receiptsNotice(enabled: boolean): string | null {
-  return enabled ? RECEIPTS_NOTICE : null;
+/** Маска оставляет края токена и скрывает середину. Короткий токен скрывается целиком. */
+export function maskMcpToken(token: string): string {
+  if (token.length <= 8) return '****';
+  return `${token.slice(0, 4)}****${token.slice(-4)}`;
 }
 
-/** Маска оставляет края ключа и скрывает середину. Короткий ключ скрывается целиком. */
-export function maskSecretKey(secret: string): string {
-  if (secret.length <= 8) return '****';
-  return `${secret.slice(0, 4)}****${secret.slice(-4)}`;
+export function hasPaymentTools(tools: readonly string[]): boolean {
+  return REQUIRED_MCP_TOOLS.every((name) => tools.includes(name));
 }

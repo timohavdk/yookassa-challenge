@@ -1,52 +1,52 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SecretBox } from '../../bot/domain/secret-box';
 import { YooKassaReadiness, YooKassaState } from '../../invoices/application/yookassa-readiness';
-import { YOOKASSA_API, YooKassaApi, YooKassaUnauthorized } from './yookassa-api';
+import { hasPaymentTools } from '../contract';
+import { markTokenDisconnected } from './token-connection';
+import { YOOKASSA_MCP, McpCallFailed, McpUnauthorized, YooKassaMcp } from './yookassa-mcp';
 import { YooKassaEvents } from './yookassa-events';
-import { YOOKASSA_REPOSITORY, StoredYooKassaShop, YooKassaRepository } from './yookassa-repository';
+import { YOOKASSA_REPOSITORY, YooKassaRepository } from './yookassa-repository';
 
 const DISCONNECTED: YooKassaState = { connected: false, receiptsEnabled: false };
+const CONNECTED: YooKassaState = { connected: true, receiptsEnabled: false };
 
 /**
- * Следующий запрос к ЮKassa с сохранённым ключом (открытие счетов, сверка статуса)
- * при 401 помечает магазин отключённым. Сбой сети статус не меняет.
+ * Следующий запрос к MCP с сохранённым токеном (открытие счетов, сверка статуса)
+ * при отказе авторизации помечает подключение отключённым. Сбой сети статус не меняет.
+ * Чеки через MCP не отправляются, поэтому receiptsEnabled всегда false.
  */
 @Injectable()
 export class StoredYooKassaReadiness implements YooKassaReadiness {
   constructor(
-    @Inject(YOOKASSA_REPOSITORY) private readonly shops: YooKassaRepository,
-    @Inject(YOOKASSA_API) private readonly api: YooKassaApi,
+    @Inject(YOOKASSA_REPOSITORY) private readonly connections: YooKassaRepository,
+    @Inject(YOOKASSA_MCP) private readonly mcp: YooKassaMcp,
     private readonly secrets: SecretBox,
     private readonly events: YooKassaEvents,
   ) {}
 
   async forBusiness(businessId: string): Promise<YooKassaState> {
-    const row = await this.shops.findByBusinessId(businessId);
+    const row = await this.connections.findByBusinessId(businessId);
     if (!row || row.status !== 'connected') return DISCONNECTED;
-    const secret = this.secrets.openOrNull(row.secretCiphertext);
-    if (!secret) {
-      await this.markDisconnected(row);
+    const token = this.secrets.openOrNull(row.secretCiphertext);
+    if (!token) {
+      await markTokenDisconnected(this.connections, this.events, row);
       return DISCONNECTED;
     }
     try {
-      await this.api.me(row.shopId, secret);
-      return { connected: true, receiptsEnabled: row.receiptsEnabled };
-    } catch (error) {
-      if (error instanceof YooKassaUnauthorized) {
-        await this.markDisconnected(row);
+      const tools = await this.mcp.listTools(token);
+      if (!hasPaymentTools(tools)) {
+        await markTokenDisconnected(this.connections, this.events, row);
         return DISCONNECTED;
       }
-      return { connected: true, receiptsEnabled: row.receiptsEnabled };
+      return CONNECTED;
+    } catch (error) {
+      if (error instanceof McpUnauthorized) {
+        await markTokenDisconnected(this.connections, this.events, row);
+        return DISCONNECTED;
+      }
+      if (error instanceof McpCallFailed) return CONNECTED;
+      throw error;
     }
   }
 
-  private async markDisconnected(row: StoredYooKassaShop): Promise<void> {
-    if (row.status === 'disconnected') return;
-    await this.shops.save({
-      ...row,
-      status: 'disconnected',
-      disconnectedAt: new Date(),
-    });
-    this.events.publish(row.businessId, { status: 'disconnected' });
-  }
 }

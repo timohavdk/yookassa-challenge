@@ -40,7 +40,7 @@
     <bpmn:startEvent id="start" name="Нужно вернуть деньги">
       <bpmn:outgoing>Flow_1</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:userTask id="t_ask" name="Попросить агента оформить возврат: полный или по позициям">
+    <bpmn:userTask id="t_ask" name="Попросить агента проверить возвраты по счёту">
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:userTask>
@@ -64,11 +64,11 @@
       <bpmn:incoming>Flow_6</bpmn:incoming>
       <bpmn:outgoing>Flow_7</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:task id="t_show" name="Показать черновик возврата: сумма, позиции, причина">
+    <bpmn:task id="t_show" name="Показать возвраты из get_refunds_list">
       <bpmn:incoming>Flow_7</bpmn:incoming>
       <bpmn:outgoing>Flow_8</bpmn:outgoing>
     </bpmn:task>
-    <bpmn:userTask id="t_confirm" name="Нажать «Подтвердить возврат»">
+    <bpmn:userTask id="t_confirm" name="Возврат уже создан в кабинете ЮKassa">
       <bpmn:incoming>Flow_8</bpmn:incoming>
       <bpmn:outgoing>Flow_9</bpmn:outgoing>
     </bpmn:userTask>
@@ -76,7 +76,7 @@
       <bpmn:incoming>Flow_9</bpmn:incoming>
       <bpmn:outgoing>Flow_10</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="t_refund" name="Создать возврат через MCP ЮKassa">
+    <bpmn:serviceTask id="t_refund" name="Прочитать возвраты через get_refunds_list">
       <bpmn:incoming>Flow_10</bpmn:incoming>
       <bpmn:outgoing>Flow_11</bpmn:outgoing>
     </bpmn:serviceTask>

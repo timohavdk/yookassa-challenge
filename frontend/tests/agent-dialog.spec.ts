@@ -58,7 +58,7 @@ test('черновик собирается из каталога, правит�
   expect(mock.agentConfirmCalls).toBe(1)
 })
 
-test('устаревший черновик пересобирается, оплата и возврат подтверждаются кнопкой', async ({ page }) => {
+test('устаревший черновик пересобирается, оплата обновляется, возврат читается из MCP', async ({ page }) => {
   const mock = readyMock()
   mock.agentStale = true
   mock.payOnRefresh = true
@@ -85,8 +85,8 @@ test('устаревший черновик пересобирается, опл
   await panel.getByRole('button', { name: 'Отправить «Оплата получена»' }).click()
   await expect.poll(() => mock.sentMessages.map(message => message.text)).toContain('Оплата получена, Анна')
 
-  await panel.getByLabel('Сообщение агенту').fill('Оформи полный возврат')
+  await panel.getByLabel('Сообщение агенту').fill('Проверь возврат')
   await panel.getByRole('button', { name: 'Спросить' }).click()
-  await panel.getByRole('button', { name: 'Подтвердить возврат' }).click()
+  await expect(panel.getByText('личном кабинете ЮKassa')).toBeVisible()
   await expect(panel.getByText('Возвращён')).toBeVisible()
 })

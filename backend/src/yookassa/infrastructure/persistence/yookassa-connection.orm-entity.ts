@@ -1,5 +1,4 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
-import { ShopMode } from '../../contract';
 
 @Entity('yookassa_connections')
 export class YooKassaConnectionOrm {
@@ -9,23 +8,11 @@ export class YooKassaConnectionOrm {
   @Column('uuid', { unique: true })
   businessId!: string;
 
-  @Column()
-  shopId!: string;
-
-  @Column()
-  shopName!: string;
-
-  @Column()
-  mode!: ShopMode;
-
   @Column('text')
   secretCiphertext!: string;
 
   @Column()
   secretMask!: string;
-
-  @Column()
-  receiptsEnabled!: boolean;
 
   @Column()
   status!: 'connected' | 'disconnected';

@@ -6,7 +6,6 @@ import { fetchDialog, sendDialogMessage } from '~/shared/api/dialogs'
 import {
   addAgentContext,
   confirmInvoice,
-  confirmRefund,
   invoiceDraftViewSchema,
   openAgentSession,
   PAYMENT_RECEIVED_TEMPLATE,
@@ -40,7 +39,6 @@ const loading = ref(true)
 const busy = ref(false)
 const text = ref('')
 const question = ref('')
-const reason = ref('')
 const paidTemplate = ref(PAYMENT_RECEIVED_TEMPLATE)
 const refundTemplate = ref(REFUND_NOTICE_TEMPLATE)
 const discount = ref('0.00')
@@ -69,7 +67,6 @@ const refundedInvoice = computed(() => session.value?.invoices.find(invoice => i
 function applySession(next: AgentSessionView) {
   session.value = next
   question.value = next.clientQuestion ?? ''
-  reason.value = next.refund?.reason ?? ''
   applyDraft(next.draft)
 }
 
@@ -240,25 +237,6 @@ async function sendRefunded() {
   })
 }
 
-async function approveRefund() {
-  const refund = session.value?.refund
-  if (!refund)
-    return
-  await withBusy(async () => {
-    const confirmed = await confirmRefund(refund.id, reason.value)
-    if (session.value) {
-      session.value = {
-        ...session.value,
-        refund: confirmed.refund,
-        invoices: session.value.invoices.map(item => item.id === confirmed.invoice.id
-          ? confirmed.invoice
-          : item),
-      }
-    }
-    storeInvoices(queryClient, [confirmed.invoice])
-  })
-}
-
 async function useContext() {
   await withBusy(async () => {
     applySession(await addAgentContext(props.dialogId, props.selectedMessageIds))
@@ -328,8 +306,8 @@ function addManualLine() {
           <button v-if="invoice.status === 'canceled'" type="button" @click="tellAgent('Выставить счёт')">
             Выставить счёт повторно
           </button>
-          <button v-if="invoice.doublePaid" type="button" @click="tellAgent('Оформи возврат')">
-            Оформить возврат
+          <button v-if="invoice.doublePaid" type="button" @click="tellAgent('Проверь возврат')">
+            Проверить возврат
           </button>
           <button type="button" :disabled="busy" @click="refreshInvoice(invoice.id)">
             Обновить
@@ -418,17 +396,6 @@ function addManualLine() {
             Подтвердить и отправить
           </UButton>
         </div>
-      </form>
-
-      <form v-if="session.refund && session.refund.status !== 'confirmed'" :class="$style.block" @submit.prevent="approveRefund">
-        <p>Возврат {{ formatAmount(session.refund.amount) }}</p>
-        <label :class="$style.label">
-          Причина возврата
-          <textarea v-model="reason" aria-label="Причина возврата" :class="$style.field" />
-        </label>
-        <UButton type="submit" :disabled="busy">
-          Подтвердить возврат
-        </UButton>
       </form>
 
       <form v-if="paidInvoice" :class="$style.block" @submit.prevent="sendPaid">
