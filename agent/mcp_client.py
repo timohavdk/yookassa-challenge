@@ -85,7 +85,7 @@ class McpClient:
             {"name": name, "arguments": arguments},
         )
         if result.get("isError") is True:
-            raise McpCallFailed()
+            raise McpCallFailed(_public_error(_error_text(result), token))
         parsed = _tool_payload(result)
         if parsed is None:
             raise McpCallFailed()
@@ -215,6 +215,23 @@ def _object(raw: str) -> dict:
     if not isinstance(parsed, dict):
         raise McpCallFailed()
     return parsed
+
+
+def _error_text(result: dict) -> str:
+    content = result.get("content")
+    if isinstance(content, list):
+        for item in content:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                return item["text"].strip()
+    return ""
+
+
+def _public_error(text: str, token: str) -> str:
+    cleaned = text.replace(token, "****") if token else text
+    cleaned = " ".join(cleaned.split())
+    if not cleaned or cleaned == "****":
+        return "mcp call failed"
+    return cleaned[:300]
 
 
 def _tool_payload(result: dict) -> dict | None:

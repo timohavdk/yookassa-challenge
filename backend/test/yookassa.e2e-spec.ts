@@ -113,7 +113,10 @@ describe('yookassa connection', () => {
 
     yookassa.unauthorized = false;
     yookassa.allow('test_RotatedSecretKey9999');
-    const rotated = await owner.post('/yookassa/verify').send(credentials('test_RotatedSecretKey9999'));
+    const checked = await owner.post('/yookassa/verify').send(credentials('test_RotatedSecretKey9999'));
+    expect(checked.status).toBe(200);
+    expect((await rows.findOneByOrFail({ businessId })).status).toBe('disconnected');
+    const rotated = await owner.post('/yookassa').send(credentials('test_RotatedSecretKey9999'));
     expect(rotated.status).toBe(200);
     const row = await rows.findOneByOrFail({ businessId });
     expect(row.status).toBe('connected');

@@ -150,6 +150,9 @@ def make_handler(
             return token
 
         def _mcp(self, method: str, path: str) -> None:
+            if canonical_uuid(self.headers.get("X-Business-Id")) is None:
+                self._send(400, {"code": "business_required"})
+                return
             token = self._mcp_token()
             if token is None:
                 return
@@ -195,8 +198,12 @@ def make_handler(
             except McpUnauthorized:
                 self._send(401, {"code": "unauthorized"})
                 return
-            except McpCallFailed:
-                self._send(502, {"code": "yookassa_unavailable"})
+            except McpCallFailed as error:
+                message = str(error)
+                if token in message:
+                    self._send(502, {"code": "yookassa_unavailable"})
+                    return
+                self._send(502, {"code": "yookassa_unavailable", "message": message})
                 return
             encoded = json.dumps({"data": data}, ensure_ascii=False)
             if token in encoded:

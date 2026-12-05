@@ -17,10 +17,14 @@ import { McpCallFailed, McpUnauthorized, YooKassaMcp } from './yookassa-mcp';
 import { YooKassaEvents } from './yookassa-events';
 import { StoredYooKassaConnection, YooKassaRepository } from './yookassa-repository';
 
-export async function listAcceptedTools(mcp: YooKassaMcp, input: VerifyYooKassaRequest): Promise<string[]> {
+export async function listAcceptedTools(
+  mcp: YooKassaMcp,
+  input: VerifyYooKassaRequest,
+  businessId: string,
+): Promise<string[]> {
   let tools: string[];
   try {
-    tools = await mcp.listTools(input.mcpToken);
+    tools = await mcp.listTools(input.mcpToken, businessId);
   } catch (error) {
     if (error instanceof McpUnauthorized) {
       throw new ApiException(422, INVALID_TOKEN_CODE, INVALID_TOKEN_MESSAGE, {

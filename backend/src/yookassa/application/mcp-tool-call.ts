@@ -31,7 +31,7 @@ export class McpToolCall {
       throw new McpUnauthorized();
     }
     try {
-      return await this.mcp.callTool(token, name, args);
+      return await this.mcp.callTool(token, name, args, businessId);
     } catch (error) {
       if (error instanceof McpUnauthorized) {
         await markTokenDisconnected(this.connections, this.events, row);

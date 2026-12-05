@@ -347,16 +347,19 @@ export class AgentDialog {
       if (error instanceof PaymentLookupFailed && error.disconnected) return 'ЮKassa отключена';
       return REFUND_UNAVAILABLE_TEXT;
     }
-    const succeeded = refunds.filter((refund) => refund.status === 'succeeded');
-    const sum = succeeded.reduce((total, refund) => total + (parseMoney(refund.amount) ?? 0), 0);
-    if (sum <= 0) return REFUND_ABSENT_TEXT;
+    if (!refunds.length) return REFUND_ABSENT_TEXT;
+    const listed = refunds.map((refund) => `${refund.amount} ₽, ${refund.status}`).join('; ');
+    const sum = refunds
+      .filter((refund) => refund.status === 'succeeded')
+      .reduce((total, refund) => total + (parseMoney(refund.amount) ?? 0), 0);
+    if (sum <= 0) return `Возвраты: ${listed}. ${REFUND_ABSENT_TEXT}`;
     const amount = parseMoney(invoice.amount) ?? 0;
     invoice.refundedAmount = formatMoney(sum);
     invoice.status = sum >= amount ? 'refunded' : 'partially_refunded';
     invoice.checkedAt = new Date().toISOString();
     await this.store.saveInvoice(invoice);
     const text = sum >= amount ? REFUND_FULL_TEXT : REFUND_PARTIAL_TEXT;
-    return `${text} Сумма ${invoice.refundedAmount} ₽.`;
+    return `${text} ${listed}.`;
   }
 
   private async refresh(invoice: StoredInvoice): Promise<void> {

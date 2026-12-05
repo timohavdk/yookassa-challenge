@@ -134,7 +134,7 @@ watch(() => data.value?.messages.length, async () => {
             <span :class="$style[invoiceTone(invoice.status)]">{{ INVOICE_STATUS_LABELS[invoice.status] }}</span>
             <span v-if="invoice.checkedAt">проверено {{ formatCheckedAt(invoice.checkedAt) }}</span>
             <span v-if="invoice.status === 'pending' && invoice.expiresAt">до {{ formatCheckedAt(invoice.expiresAt) }}</span>
-            <a v-if="invoice.confirmationUrl && invoice.deliveryFailure" :href="invoice.confirmationUrl">Ссылка на оплату</a>
+            <a v-if="invoice.confirmationUrl" :href="invoice.confirmationUrl">Ссылка на оплату</a>
             <span v-if="invoice.doublePaid" role="alert">Клиент оплатил заменённый счёт</span>
             <button v-if="invoice.doublePaid" type="button" @click="emit('openAgent')">
               Проверить возврат

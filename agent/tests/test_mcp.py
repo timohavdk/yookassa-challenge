@@ -164,6 +164,7 @@ class McpClientTests(unittest.TestCase):
                 headers={
                     "Authorization": "Bearer service-token",
                     "Content-Type": "application/json",
+                    "X-Business-Id": "11111111-1111-4111-8111-111111111111",
                     "X-YooKassa-Mcp-Token": TOKEN,
                 },
                 method="POST",

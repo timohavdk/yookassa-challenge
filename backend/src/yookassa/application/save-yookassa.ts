@@ -19,7 +19,7 @@ export class SaveYooKassa {
 
   async execute(businessId: string, body: unknown): Promise<YooKassaView> {
     const input = readMcpToken(body);
-    await listAcceptedTools(this.mcp, input);
+    await listAcceptedTools(this.mcp, input, businessId);
     const existing = await this.connections.findByBusinessId(businessId);
     const saved = await storeConnectedToken(
       this.connections,

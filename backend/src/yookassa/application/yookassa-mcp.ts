@@ -1,8 +1,13 @@
 /** Единственный вызов MCP с бэкенда идёт в агента. Агент говорит с mcp.yookassa.ru. */
 
 export interface YooKassaMcp {
-  listTools(token: string): Promise<string[]>;
-  callTool(token: string, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>;
+  listTools(token: string, businessId: string): Promise<string[]>;
+  callTool(
+    token: string,
+    name: string,
+    args: Record<string, unknown>,
+    businessId: string,
+  ): Promise<Record<string, unknown>>;
 }
 
 export class McpUnauthorized extends Error {
@@ -13,8 +18,8 @@ export class McpUnauthorized extends Error {
 }
 
 export class McpCallFailed extends Error {
-  constructor() {
-    super('mcp call failed');
+  constructor(message = 'mcp call failed') {
+    super(message);
     this.name = 'McpCallFailed';
   }
 }

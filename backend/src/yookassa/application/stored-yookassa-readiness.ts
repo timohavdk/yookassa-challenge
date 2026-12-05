@@ -33,7 +33,7 @@ export class StoredYooKassaReadiness implements YooKassaReadiness {
       return DISCONNECTED;
     }
     try {
-      const tools = await this.mcp.listTools(token);
+      const tools = await this.mcp.listTools(token, businessId);
       if (!hasPaymentTools(tools)) {
         await markTokenDisconnected(this.connections, this.events, row);
         return DISCONNECTED;

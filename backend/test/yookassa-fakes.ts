@@ -14,13 +14,18 @@ export class FakeYooKassaMcp implements YooKassaMcp {
     this.tokens.add(token);
   }
 
-  async listTools(token: string): Promise<string[]> {
+  async listTools(token: string, _businessId: string): Promise<string[]> {
     this.calls.push('tools/list');
     this.assertToken(token);
     return this.tools;
   }
 
-  async callTool(token: string, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async callTool(
+    token: string,
+    name: string,
+    args: Record<string, unknown>,
+    _businessId: string,
+  ): Promise<Record<string, unknown>> {
     this.calls.push(name);
     this.assertToken(token);
     if (name === 'create_payment') {

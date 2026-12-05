@@ -10,8 +10,8 @@ export class HttpAgentMcp implements YooKassaMcp {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  async listTools(token: string): Promise<string[]> {
-    const body = await this.post('/v1/mcp/tools/list', token, {});
+  async listTools(token: string, businessId: string): Promise<string[]> {
+    const body = await this.post('/v1/mcp/tools/list', token, businessId, {});
     const tools = body.tools;
     if (!Array.isArray(tools) || tools.some((name) => typeof name !== 'string')) {
       throw new McpCallFailed();
@@ -19,14 +19,24 @@ export class HttpAgentMcp implements YooKassaMcp {
     return tools as string[];
   }
 
-  async callTool(token: string, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const body = await this.post('/v1/mcp/tools/call', token, { name, arguments: args });
+  async callTool(
+    token: string,
+    name: string,
+    args: Record<string, unknown>,
+    businessId: string,
+  ): Promise<Record<string, unknown>> {
+    const body = await this.post('/v1/mcp/tools/call', token, businessId, { name, arguments: args });
     const data = body.data;
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new McpCallFailed();
     return data as Record<string, unknown>;
   }
 
-  private async post(path: string, token: string, payload: unknown): Promise<Record<string, unknown>> {
+  private async post(
+    path: string,
+    token: string,
+    businessId: string,
+    payload: unknown,
+  ): Promise<Record<string, unknown>> {
     if (!this.agentUrl) throw new McpCallFailed();
     let response: Response;
     try {
@@ -35,6 +45,7 @@ export class HttpAgentMcp implements YooKassaMcp {
         headers: {
           Authorization: `Bearer ${this.serviceToken}`,
           'Content-Type': 'application/json',
+          'X-Business-Id': businessId,
           'X-YooKassa-Mcp-Token': token,
         },
         body: JSON.stringify(payload),
@@ -42,10 +53,16 @@ export class HttpAgentMcp implements YooKassaMcp {
     } catch {
       throw new McpCallFailed();
     }
-    if (response.status === 401) throw new McpUnauthorized();
-    if (!response.ok) throw new McpCallFailed();
     const parsed: unknown = await response.json().catch(() => null);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new McpCallFailed();
-    return parsed as Record<string, unknown>;
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
+    if (response.status === 401) throw new McpUnauthorized();
+    if (!response.ok) {
+      const message = typeof record?.message === 'string' ? record.message : '';
+      throw new McpCallFailed(message && !message.includes(token) ? message : 'mcp call failed');
+    }
+    if (!record) throw new McpCallFailed();
+    return record;
   }
 }

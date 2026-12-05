@@ -32,6 +32,9 @@ export class McpPaymentGateway implements PaymentGateway {
       return { ok: true, paymentId, confirmationUrl, expiresAt: null };
     } catch (error) {
       if (error instanceof McpUnauthorized) return { ok: false, message: DISCONNECTED };
+      if (error instanceof McpCallFailed && error.message !== 'mcp call failed') {
+        return { ok: false, message: error.message };
+      }
       return { ok: false, message: PAYMENT_FAILED };
     }
   }

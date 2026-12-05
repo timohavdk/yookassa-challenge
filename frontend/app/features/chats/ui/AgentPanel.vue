@@ -299,7 +299,7 @@ function addManualLine() {
           <span>{{ INVOICE_STATUS_LABELS[invoice.status] }}</span>
           <span v-if="invoice.checkedAt">проверено {{ formatCheckedAt(invoice.checkedAt) }}</span>
           <span v-if="invoice.status === 'pending' && invoice.expiresAt">до {{ formatCheckedAt(invoice.expiresAt) }}</span>
-          <a v-if="invoice.confirmationUrl && invoice.deliveryFailure" :href="invoice.confirmationUrl">Ссылка на оплату</a>
+          <a v-if="invoice.confirmationUrl" :href="invoice.confirmationUrl">Ссылка на оплату</a>
           <p v-if="invoice.doublePaid" role="alert">
             Клиент оплатил заменённый счёт
           </p>

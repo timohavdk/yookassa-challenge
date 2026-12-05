@@ -35,7 +35,7 @@ describe('подключение ЮKassa токеном MCP', () => {
     events = new YooKassaEvents();
     mcp.allow(TOKEN);
     mcp.allow(OTHER);
-    verify = new VerifyYooKassa(shops, mcp, box, events);
+    verify = new VerifyYooKassa(mcp);
     save = new SaveYooKassa(shops, mcp, box, events);
     readiness = new StoredYooKassaReadiness(shops, mcp, box, events);
     seen.length = 0;
@@ -92,12 +92,15 @@ describe('подключение ЮKassa токеном MCP', () => {
     });
   });
 
-  it('replaces the stored token with another valid MCP token', async () => {
+  it('does not replace the stored token until save', async () => {
     await save.execute('biz-1', credentials());
-    const replaced = await verify.execute('biz-1', credentials(OTHER));
+    const checked = await verify.execute('biz-1', credentials(OTHER));
+    expect(checked.tokenMask).toBe(maskMcpToken(OTHER));
+    expect(box.open(shops.rows[0]?.secretCiphertext ?? '')).toBe(TOKEN);
+
+    const replaced = await save.execute('biz-1', credentials(OTHER));
     expect(replaced.tokenMask).toBe(maskMcpToken(OTHER));
     expect(box.open(shops.rows[0]?.secretCiphertext ?? '')).toBe(OTHER);
-    expect(shops.rows[0]?.status).toBe('connected');
     expect(shops.rows).toHaveLength(1);
   });
 
@@ -120,7 +123,7 @@ describe('подключение ЮKassa токеном MCP', () => {
     expect(mcp.calls).toHaveLength(calls);
 
     mcp.allow('test_RotatedSecretKey9999');
-    await verify.execute('biz-1', credentials('test_RotatedSecretKey9999'));
+    await save.execute('biz-1', credentials('test_RotatedSecretKey9999'));
     await expect(readiness.forBusiness('biz-1')).resolves.toEqual({
       connected: true,
       receiptsEnabled: false,

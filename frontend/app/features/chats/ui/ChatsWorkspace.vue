@@ -41,7 +41,7 @@ watch(connected, (value) => {
   void syncInvoices()
     .then(synced => storeInvoices(queryClient, synced.invoices))
     .catch(() => undefined)
-})
+}, { immediate: true })
 
 function toggleMessage(id: string) {
   selectedMessageIds.value = selectedMessageIds.value.includes(id)
