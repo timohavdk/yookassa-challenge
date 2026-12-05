@@ -21,4 +21,6 @@ export interface ApiErrorBody {
   retryAfterSeconds?: number
   templateUrl?: string
   instructionUrl?: string
+  connectPath?: string
+  details?: Record<string, unknown>
 }

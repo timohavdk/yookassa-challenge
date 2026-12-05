@@ -159,10 +159,18 @@ export interface DialogSummary {
 
 export interface DialogInvoiceView {
   id: string;
+  dialogId: string;
   description: string;
   amount: string;
   status: InvoiceStatus;
   createdAt: string;
+  checkedAt: string | null;
+  expiresAt: string | null;
+  confirmationUrl: string | null;
+  deliveryFailure: DeliveryFailure | null;
+  doublePaid: boolean;
+  stale: boolean;
+  replacesInvoiceId: string | null;
 }
 
 /** Диалоги отсортированы по времени последнего сообщения, новые сверху. */

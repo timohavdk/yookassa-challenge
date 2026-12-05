@@ -143,7 +143,7 @@ export class FakeTelegram implements TelegramClient {
   calls: string[] = [];
   identities = new Map<string, TelegramIdentity>();
   webhooks = new Map<string, WebhookRegistration>();
-  sent: { token: string; chatId: string; text: string }[] = [];
+  sent: { token: string; chatId: string; text: string; button?: { text: string; url: string } }[] = [];
   blockedChats = new Set<string>();
   failSet = false;
   failDelete = false;
@@ -183,11 +183,16 @@ export class FakeTelegram implements TelegramClient {
     this.webhooks.delete(token);
   }
 
-  async sendMessage(token: string, chatId: string, text: string): Promise<void> {
+  async sendMessage(
+    token: string,
+    chatId: string,
+    text: string,
+    button?: { text: string; url: string },
+  ): Promise<void> {
     this.calls.push('sendMessage');
     if (this.blockedChats.has(chatId)) throw new TelegramChatForbidden();
     if (this.failSend) throw new TelegramCallFailed('sendMessage');
     if (this.crashSend) throw new Error('socket hang up');
-    this.sent.push({ token, chatId, text });
+    this.sent.push(button ? { token, chatId, text, button } : { token, chatId, text });
   }
 }

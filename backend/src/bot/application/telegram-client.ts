@@ -13,7 +13,12 @@ export interface TelegramClient {
   getMe(token: string): Promise<TelegramIdentity | null>;
   setWebhook(token: string, webhook: WebhookRegistration): Promise<void>;
   deleteWebhook(token: string): Promise<void>;
-  sendMessage(token: string, chatId: string, text: string): Promise<void>;
+  sendMessage(
+    token: string,
+    chatId: string,
+    text: string,
+    button?: { text: string; url: string },
+  ): Promise<void>;
 }
 
 export const TELEGRAM_CLIENT = Symbol('TELEGRAM_CLIENT');

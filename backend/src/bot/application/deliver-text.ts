@@ -15,9 +15,10 @@ export async function deliverText(
   token: string,
   chatId: string,
   text: string,
+  button?: { text: string; url: string },
 ): Promise<DeliveryFailure | null> {
   try {
-    await telegram.sendMessage(token, chatId, text);
+    await telegram.sendMessage(token, chatId, text, button);
     return null;
   } catch (error) {
     if (error instanceof TelegramChatForbidden) return 'blocked';

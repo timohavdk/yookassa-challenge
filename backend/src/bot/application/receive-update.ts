@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../domain/secret-box';
 import { webhookSecretMatches } from '../domain/webhook-secret';
 import { INVALID_SECRET_MESSAGE, MessageMedia, isStartCommand } from '../contract';
 import { BOT_REPOSITORY, BotRepository, StoredBot } from './bot-repository';
 import { deliverText } from './deliver-text';
+import { DRAFT_FRESHNESS, DraftFreshness } from './draft-freshness';
 import { DialogEvents } from './dialog-events';
 import { DIALOG_REPOSITORY, DialogRepository, StoredDialog, newDialogMessage } from './dialog-repository';
 import { isRecord } from './record';
@@ -38,6 +39,7 @@ export class ReceiveTelegramUpdate {
     @Inject(TELEGRAM_CLIENT) private readonly telegram: TelegramClient,
     private readonly secrets: SecretBox,
     private readonly events: DialogEvents,
+    @Optional() @Inject(DRAFT_FRESHNESS) private readonly drafts: DraftFreshness | null = null,
   ) {}
 
   async execute(botId: string, secretHeader: string | undefined, body: unknown): Promise<void> {
@@ -72,7 +74,10 @@ export class ReceiveTelegramUpdate {
         status: 'received',
         createdAt: receivedAt,
       }));
-      if (saved) await this.dialogs.recordActivity(dialog.id, receivedAt, true);
+      if (saved) {
+        await this.dialogs.recordActivity(dialog.id, receivedAt, true);
+        await this.drafts?.markStale(bot.businessId, dialog.id);
+      }
       if (!message.media && isStartCommand(message.text, bot.username)) {
         await this.greet(bot, dialog, update.updateId);
       }

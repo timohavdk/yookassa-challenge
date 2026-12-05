@@ -8,11 +8,13 @@ import {
   fetchDialog,
   markDialogRead,
 } from '~/shared/api/dialogs'
-import { dialogKey, storeSummary } from '../model/dialog-cache'
+import { syncDialogInvoices, syncInvoice } from '~/shared/api/invoices'
+import { dialogKey, storeInvoices, storeSummary } from '../model/dialog-cache'
 import {
   clientTitle,
   deliveryLabel,
   formatAmount,
+  formatCheckedAt,
   formatMessageTime,
   INVOICE_STATUS_LABELS,
   invoiceTone,
@@ -23,6 +25,13 @@ import ReplyForm from './ReplyForm.vue'
 const props = defineProps<{
   dialogId: string
   canReply: boolean
+  agentOpen?: boolean
+  selectedMessageIds?: string[]
+}>()
+
+const emit = defineEmits<{
+  openAgent: []
+  toggleMessage: [id: string]
 }>()
 
 const queryClient = useQueryClient()
@@ -59,6 +68,21 @@ watch([
   visibility,
 ], markRead, { immediate: true })
 
+watch(() => props.dialogId, () => {
+  void syncDialogInvoices(props.dialogId)
+    .then(synced => storeInvoices(queryClient, synced.invoices))
+    .catch(() => undefined)
+}, { immediate: true })
+
+async function refreshInvoice(invoiceId: string) {
+  try {
+    storeInvoices(queryClient, [await syncInvoice(invoiceId)])
+  }
+  catch {
+    // Статус останется с прошлой проверки.
+  }
+}
+
 watch(() => data.value?.messages.length, async () => {
   await nextTick()
   if (messagesList.value)
@@ -91,7 +115,7 @@ watch(() => data.value?.messages.length, async () => {
             rel="noopener noreferrer"
           >@{{ data.dialog.clientUsername }}</a>
         </div>
-        <UButton type="button" color="neutral" variant="outline" disabled title="Панель агента будет в дальнейшем">
+        <UButton type="button" color="neutral" variant="outline" :aria-pressed="agentOpen" @click="emit('openAgent')">
           AI
         </UButton>
       </header>
@@ -108,6 +132,16 @@ watch(() => data.value?.messages.length, async () => {
             <span>{{ invoice.description }}</span>
             <span>{{ formatAmount(invoice.amount) }}</span>
             <span :class="$style[invoiceTone(invoice.status)]">{{ INVOICE_STATUS_LABELS[invoice.status] }}</span>
+            <span v-if="invoice.checkedAt">проверено {{ formatCheckedAt(invoice.checkedAt) }}</span>
+            <span v-if="invoice.status === 'pending' && invoice.expiresAt">до {{ formatCheckedAt(invoice.expiresAt) }}</span>
+            <a v-if="invoice.confirmationUrl && invoice.deliveryFailure" :href="invoice.confirmationUrl">Ссылка на оплату</a>
+            <span v-if="invoice.doublePaid" role="alert">Клиент оплатил заменённый счёт</span>
+            <button v-if="invoice.doublePaid" type="button" @click="emit('openAgent')">
+              Оформить возврат
+            </button>
+            <button type="button" @click="refreshInvoice(invoice.id)">
+              Обновить
+            </button>
           </li>
         </ul>
       </section>
@@ -118,6 +152,13 @@ watch(() => data.value?.messages.length, async () => {
           :key="message.id"
           :class="[$style.message, message.direction === 'out' ? $style.out : $style.in]"
         >
+          <input
+            v-if="agentOpen"
+            type="checkbox"
+            :aria-label="`В контекст агента: ${message.text || message.id}`"
+            :checked="selectedMessageIds?.includes(message.id)"
+            @change="emit('toggleMessage', message.id)"
+          >
           <span v-if="message.media" :class="$style.media">{{ mediaPlaceholder(message) }}</span>
           <span v-if="message.text" :class="$style.text">{{ message.text }}</span>
           <span :class="$style.meta">

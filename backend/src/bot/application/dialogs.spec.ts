@@ -27,10 +27,18 @@ const BORIS = { id: 88, first_name: 'Борис', last_name: 'Петров', use
 
 const INVOICE: DialogInvoiceView = {
   id: 'inv-1',
+  dialogId: 'dialog-1',
   description: 'Торт Медовик',
   amount: '2500.00',
   status: 'pending',
   createdAt: '2026-12-05T10:00:00.000Z',
+  checkedAt: null,
+  expiresAt: null,
+  confirmationUrl: null,
+  deliveryFailure: null,
+  doublePaid: false,
+  stale: false,
+  replacesInvoiceId: null,
 };
 
 describe('работа с клиентами из чат-бота', () => {

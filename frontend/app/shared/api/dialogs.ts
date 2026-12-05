@@ -75,10 +75,18 @@ export const dialogSummarySchema = z.object({
 
 export const dialogInvoiceViewSchema = z.object({
   id: z.string(),
+  dialogId: z.string(),
   description: z.string(),
   amount: z.string(),
   status: invoiceStatusSchema,
   createdAt: z.string(),
+  checkedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  confirmationUrl: z.string().nullable(),
+  deliveryFailure: deliveryFailureSchema.nullable(),
+  doublePaid: z.boolean(),
+  stale: z.boolean(),
+  replacesInvoiceId: z.string().nullable(),
 })
 
 export const dialogListResponseSchema = z.object({

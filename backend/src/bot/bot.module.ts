@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { BusinessModule } from '../business/business.module';
@@ -7,6 +7,7 @@ import { BotReadiness } from './application/bot-readiness';
 import { BOT_REPOSITORY } from './application/bot-repository';
 import { BOT_RUNTIME } from './application/bot-runtime';
 import { ConnectBot } from './application/connect-bot';
+import { DRAFT_FRESHNESS } from './application/draft-freshness';
 import { DialogEvents } from './application/dialog-events';
 import { DIALOG_INVOICES } from './application/dialog-invoices';
 import { DIALOG_REPOSITORY } from './application/dialog-repository';
@@ -24,7 +25,8 @@ import { DialogsController } from './http/dialogs.controller';
 import { TelegramWebhookController } from './http/telegram-webhook.controller';
 import { SecretBox } from './domain/secret-box';
 import { HttpTelegramClient } from './infrastructure/http-telegram-client';
-import { NoDialogInvoices } from './infrastructure/no-dialog-invoices';
+import { DialogInvoiceQuery, MarkDraftsStale } from '../invoices/application/dialog-invoice-query';
+import { InvoicesModule } from '../invoices/invoices.module';
 import { DialogMessageOrm } from './infrastructure/persistence/dialog-message.orm-entity';
 import { DialogOrm } from './infrastructure/persistence/dialog.orm-entity';
 import { TelegramBotOrm } from './infrastructure/persistence/telegram-bot.orm-entity';
@@ -36,6 +38,7 @@ import { TypeOrmDialogStore } from './infrastructure/typeorm-dialog-store';
   imports: [
     AuthModule,
     BusinessModule,
+    forwardRef(() => InvoicesModule),
     TypeOrmModule.forFeature([
       TelegramBotOrm,
       DialogOrm,
@@ -58,7 +61,6 @@ import { TypeOrmDialogStore } from './infrastructure/typeorm-dialog-store';
     DialogEvents,
     TypeOrmBotStore,
     TypeOrmDialogStore,
-    NoDialogInvoices,
     {
       provide: SecretBox,
       useFactory: (config: AppConfig) => new SecretBox(Buffer.from(config.secretsKey, 'hex')),
@@ -78,8 +80,17 @@ import { TypeOrmDialogStore } from './infrastructure/typeorm-dialog-store';
     },
     { provide: BOT_REPOSITORY, useExisting: TypeOrmBotStore },
     { provide: DIALOG_REPOSITORY, useExisting: TypeOrmDialogStore },
-    { provide: DIALOG_INVOICES, useExisting: NoDialogInvoices },
+    { provide: DIALOG_INVOICES, useExisting: DialogInvoiceQuery },
+    { provide: DRAFT_FRESHNESS, useExisting: MarkDraftsStale },
   ],
-  exports: [BotReadiness],
+  exports: [
+    BotReadiness,
+    DIALOG_REPOSITORY,
+    BOT_REPOSITORY,
+    TELEGRAM_CLIENT,
+    SecretBox,
+    DialogEvents,
+    SendReply,
+  ],
 })
 export class BotModule {}

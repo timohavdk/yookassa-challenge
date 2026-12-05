@@ -15,6 +15,7 @@ from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+from agent.catalog_search import match_payload, search_catalog
 from agent.context import versions_from_payload
 from agent.orchestrator import Orchestrator
 from agent.sessions import SessionStore
@@ -107,6 +108,10 @@ def make_handler(
                 self._replace_context(business_id)
                 return
 
+            if method == "POST" and path == "/v1/catalog/search":
+                self._search_catalog(business_id)
+                return
+
             if method == "POST" and path == "/v1/sessions":
                 self._create_session(business_id)
                 return
@@ -146,6 +151,15 @@ def make_handler(
                 return
             self.orchestrator.retriever.set_versions(business_id, versions)
             self._send(200, {"accepted": True})
+
+        def _search_catalog(self, business_id: str) -> None:
+            body = self._read_json()
+            if body is None or not isinstance(body.get("query"), str):
+                self._send(400, {"code": "invalid_body"})
+                return
+            items = self.orchestrator.retriever.ready_catalog(business_id)
+            found = search_catalog(items, body["query"])
+            self._send(200, {"items": [match_payload(item) for item in found]})
 
         def _create_session(self, business_id: str) -> None:
             body = self._read_json()

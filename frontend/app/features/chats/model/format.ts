@@ -77,3 +77,14 @@ export function formatMessageTime(iso: string | null, now = new Date()) {
 export function formatAmount(amount: string) {
   return Number(amount).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' })
 }
+
+export function formatCheckedAt(iso: string | null) {
+  if (!iso)
+    return ''
+  return new Date(iso).toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}

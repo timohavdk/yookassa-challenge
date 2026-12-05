@@ -9,6 +9,8 @@ export class ApiError extends Error {
   readonly retryAfterSeconds?: number
   readonly templateUrl?: string
   readonly instructionUrl?: string
+  readonly connectPath?: string
+  readonly details: Record<string, unknown>
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.message)
@@ -18,6 +20,8 @@ export class ApiError extends Error {
     this.retryAfterSeconds = body.retryAfterSeconds
     this.templateUrl = body.templateUrl
     this.instructionUrl = body.instructionUrl
+    this.connectPath = body.connectPath
+    this.details = body.details ?? {}
   }
 }
 
@@ -53,6 +57,10 @@ function readErrorBody(payload: unknown): ApiErrorBody {
     instructionUrl: typeof record.instructionUrl === 'string'
       ? record.instructionUrl
       : undefined,
+    connectPath: typeof record.connectPath === 'string'
+      ? record.connectPath
+      : undefined,
+    details: record,
   }
 }
 

@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from smolagents import Tool
 
 from agent.context import resolve_versions
-from agent.contract import AgentRetrieval, ContextVersion
+from agent.contract import AgentRetrieval, CatalogItem, ContextVersion
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 
@@ -34,6 +34,15 @@ class BusinessContextRetriever:
         """Подменяет документы бизнеса сохранёнными версиями контекста."""
         with self._lock:
             self._versions[business_id] = list(versions)
+
+    def ready_catalog(self, business_id: str) -> tuple[CatalogItem, ...]:
+        """Позиции последней готовой версии. Чужой бизнес и черновик индексации не видны."""
+        with self._lock:
+            versions = list(self._versions.get(business_id, []))
+        ready = [version for version in versions if version.status == "ready"]
+        if not ready:
+            return ()
+        return max(ready, key=lambda version: version.version).catalog
 
     def resolve(self, business_id: str) -> AgentRetrieval:
         with self._lock:
