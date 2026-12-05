@@ -1,9 +1,12 @@
 import { useLocalStorage } from '@vueuse/core'
 
-export const DRAFT_CHATS_KEY = 'drafts:/chats'
+export function draftKey(dialogId: string) {
+  return `drafts:/chats/${dialogId}`
+}
 
-export function useChatDraft() {
-  return useLocalStorage(DRAFT_CHATS_KEY, '', {
+/** Черновик ответа клиенту переживает истечение сессии и перезагрузку. */
+export function useChatDraft(dialogId: string) {
+  return useLocalStorage(draftKey(dialogId), '', {
     writeDefaults: false,
     serializer: {
       read: value => value,

@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
+import { DeliveryFailure, MessageDirection, MessageMedia, MessageStatus } from '../../contract';
 
 @Entity('dialog_messages')
 export class DialogMessageOrm {
@@ -11,15 +12,28 @@ export class DialogMessageOrm {
   @Column('uuid')
   businessId!: string;
 
-  @Column()
-  updateId!: string;
+  @Column({ type: 'varchar', nullable: true })
+  updateId!: string | null;
 
-  @Column()
-  direction!: 'in' | 'out';
+  @Column({ type: 'varchar' })
+  direction!: MessageDirection;
 
   @Column('text')
   text!: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  media!: MessageMedia | null;
+
+  @Column({ type: 'varchar', default: 'received' })
+  status!: MessageStatus;
+
+  @Column({ type: 'varchar', nullable: true })
+  failure!: DeliveryFailure | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
+
+  /** Порядок вставки: части одного ответа создаются в одну миллисекунду. */
+  @Column({ type: 'bigint', insert: false, update: false, select: false })
+  seq!: string;
 }

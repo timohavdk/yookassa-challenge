@@ -1,11 +1,14 @@
 import { isBotToken } from '../contract';
 import {
   TelegramCallFailed,
+  TelegramChatForbidden,
   TelegramClient,
   TelegramIdentity,
   TelegramUnauthorized,
   WebhookRegistration,
 } from '../application/telegram-client';
+
+const TELEGRAM_TIMEOUT_MS = 10_000;
 
 interface TelegramPayload {
   ok?: boolean;
@@ -59,6 +62,7 @@ export class HttpTelegramClient implements TelegramClient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
         redirect: 'manual',
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
     } catch {
       throw new TelegramCallFailed(method);
@@ -75,6 +79,9 @@ export class HttpTelegramClient implements TelegramClient {
     if (payload.ok === true) return payload;
     if (payload.error_code === 401 || response.status === 401 || response.status === 404) {
       throw new TelegramUnauthorized();
+    }
+    if (payload.error_code === 403) {
+      throw new TelegramChatForbidden();
     }
     throw new TelegramCallFailed(method);
   }

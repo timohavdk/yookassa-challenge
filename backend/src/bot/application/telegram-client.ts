@@ -31,3 +31,11 @@ export class TelegramUnauthorized extends Error {
     this.name = 'TelegramUnauthorized';
   }
 }
+
+/** 403 от Bot API: клиент заблокировал бота или удалил аккаунт. */
+export class TelegramChatForbidden extends Error {
+  constructor() {
+    super('Telegram refused to deliver to this chat');
+    this.name = 'TelegramChatForbidden';
+  }
+}

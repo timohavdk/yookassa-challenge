@@ -19,4 +19,10 @@ export class DialogOrm {
 
   @Column({ default: '' })
   clientUsername!: string;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastMessageAt!: Date | null;
+
+  @Column({ type: 'integer', default: 0 })
+  unreadCount!: number;
 }

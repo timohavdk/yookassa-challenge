@@ -107,7 +107,7 @@ test('после истечения сессии вход возвращает �
 
   await page.goto('/chats')
   await expect(page.getByRole('heading', { name: 'Чаты' })).toBeVisible()
-  await expect(page.getByText('появится позже')).toBeVisible()
+  await expect(page.getByText('Подключите чат-бота')).toBeVisible()
 
   mock.authorized = false
   await page.reload()
@@ -119,7 +119,7 @@ test('после истечения сессии вход возвращает �
 
   await expect(page).toHaveURL(/\/chats$/)
   await expect(page.getByRole('heading', { name: 'Чаты' })).toBeVisible()
-  await expect(page.getByText('появится позже')).toBeVisible()
+  await expect(page.getByText('Подключите чат-бота')).toBeVisible()
 })
 
 test('онбординг показывает статус шагов', async ({ page }) => {

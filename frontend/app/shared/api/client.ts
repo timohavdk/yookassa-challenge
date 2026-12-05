@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import type { ApiErrorBody } from './types'
 
 export const API_BASE = 'http://localhost:3001'
@@ -98,4 +99,12 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   }
 
   return payload as T
+}
+
+export function parseResponse<T>(schema: z.ZodType<T>, payload: unknown): T {
+  const parsed = schema.safeParse(payload)
+  if (!parsed.success) {
+    throw new ApiError(500, { code: 'invalid_response', message: 'Некорректный ответ сервера' })
+  }
+  return parsed.data
 }

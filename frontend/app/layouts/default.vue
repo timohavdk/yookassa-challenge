@@ -46,7 +46,7 @@ function groupCurrent(item: AppNavGroup) {
       <header :class="$style.header">
         <UserMenu />
       </header>
-      <main :class="$style.main">
+      <main :class="[$style.main, route.meta.wide && $style.wide]">
         <slot />
       </main>
     </div>
@@ -166,6 +166,11 @@ function groupCurrent(item: AppNavGroup) {
   width: min(760px, 100%);
   padding: 28px 20px 48px;
   margin: 0 auto;
+}
+
+.wide {
+  width: 100%;
+  padding-bottom: 20px;
 }
 
 @media (width <= 800px) {

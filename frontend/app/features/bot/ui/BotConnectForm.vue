@@ -2,6 +2,7 @@
 import type { BotView, VerifyBotResponse } from '~/shared/api/bot'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
+  BOT_QUERY_KEY,
   connectBot,
   connectBotRequestSchema,
   disconnectBot,
@@ -21,7 +22,7 @@ const formError = ref('')
 const showInstructionLink = ref(false)
 
 const { data, isPending, isError } = useQuery({
-  queryKey: ['telegram-bot'],
+  queryKey: BOT_QUERY_KEY,
   queryFn: fetchBot,
 })
 
@@ -42,7 +43,7 @@ const linkText = computed(() => data.value?.username
   : '')
 
 function publish(view: BotView) {
-  queryClient.setQueryData(['telegram-bot'], view)
+  queryClient.setQueryData(BOT_QUERY_KEY, view)
   void queryClient.invalidateQueries({
     queryKey: ['onboarding-status'],
   })

@@ -1,17 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../domain/secret-box';
 import { webhookSecretMatches } from '../domain/webhook-secret';
-import { INVALID_SECRET_MESSAGE, isStartCommand } from '../contract';
-import { BOT_REPOSITORY, BotRepository } from './bot-repository';
+import { INVALID_SECRET_MESSAGE, MessageMedia, isStartCommand } from '../contract';
+import { BOT_REPOSITORY, BotRepository, StoredBot } from './bot-repository';
+import { deliverText } from './deliver-text';
+import { DialogEvents } from './dialog-events';
+import { DIALOG_REPOSITORY, DialogRepository, StoredDialog, newDialogMessage } from './dialog-repository';
 import { isRecord } from './record';
-import { TELEGRAM_CLIENT, TelegramCallFailed, TelegramClient, TelegramUnauthorized } from './telegram-client';
+import { TELEGRAM_CLIENT, TelegramClient } from './telegram-client';
 
-interface IncomingMessage {
+interface MessageContent {
+  text: string;
+  media: MessageMedia | null;
+}
+
+interface IncomingMessage extends MessageContent {
   chatId: string;
   chatType: string;
-  text: string;
   clientName: string;
   clientUsername: string;
 }
@@ -21,12 +27,17 @@ interface IncomingUpdate {
   message: IncomingMessage | null;
 }
 
+const FILE_FIELDS = ['document', 'video', 'audio', 'animation', 'video_note'];
+const OTHER_CONTENT_FIELDS = ['location', 'venue', 'contact', 'poll', 'dice', 'game', 'story', 'paid_media'];
+
 @Injectable()
 export class ReceiveTelegramUpdate {
   constructor(
     @Inject(BOT_REPOSITORY) private readonly bots: BotRepository,
+    @Inject(DIALOG_REPOSITORY) private readonly dialogs: DialogRepository,
     @Inject(TELEGRAM_CLIENT) private readonly telegram: TelegramClient,
     private readonly secrets: SecretBox,
+    private readonly events: DialogEvents,
   ) {}
 
   async execute(botId: string, secretHeader: string | undefined, body: unknown): Promise<void> {
@@ -44,52 +55,54 @@ export class ReceiveTelegramUpdate {
       return;
     }
 
-    const dialog = await this.bots.upsertDialog({
+    const dialog = await this.dialogs.upsertDialog({
       businessId: bot.businessId,
       botId: bot.id,
       chatId: message.chatId,
       clientName: message.clientName,
       clientUsername: message.clientUsername,
     });
-    await this.bots.saveMessage({
-      id: randomUUID(),
-      dialogId: dialog.id,
-      businessId: bot.businessId,
-      updateId: update.updateId,
-      direction: 'in',
-      text: message.text,
-    });
-
-    if (isStartCommand(message.text, bot.username)) {
-      const alreadySent = await this.bots.hasOutbound(dialog.id, update.updateId);
-      if (!alreadySent) {
-        await this.sendGreeting(bot.tokenCiphertext, message.chatId, bot.greeting);
-        await this.bots.saveMessage({
-          id: randomUUID(),
-          dialogId: dialog.id,
-          businessId: bot.businessId,
-          updateId: update.updateId,
-          direction: 'out',
-          text: bot.greeting,
-        });
+    try {
+      const receivedAt = new Date();
+      const saved = await this.dialogs.saveMessage(newDialogMessage(dialog, {
+        updateId: update.updateId,
+        direction: 'in',
+        text: message.text,
+        media: message.media,
+        status: 'received',
+        createdAt: receivedAt,
+      }));
+      if (saved) await this.dialogs.recordActivity(dialog.id, receivedAt, true);
+      if (!message.media && isStartCommand(message.text, bot.username)) {
+        await this.greet(bot, dialog, update.updateId);
       }
+    } finally {
+      this.events.publish(bot.businessId, { dialogId: dialog.id });
     }
     await this.bots.markUpdateProcessed(bot.id, update.updateId);
   }
 
-  private async sendGreeting(ciphertext: string | null, chatId: string, greeting: string): Promise<void> {
-    const token = this.secrets.openOrNull(ciphertext);
+  /** Telegram повторит webhook после 502. Блокировку бота повтор не исправит, поэтому она сохраняется статусом. */
+  private async greet(bot: StoredBot, dialog: StoredDialog, updateId: string): Promise<void> {
+    if (await this.dialogs.hasOutbound(dialog.id, updateId)) return;
+    const token = this.secrets.openOrNull(bot.tokenCiphertext);
     if (!token) {
       throw new ApiException(500, 'internal_error', 'Внутренняя ошибка');
     }
-    try {
-      await this.telegram.sendMessage(token, chatId, greeting);
-    } catch (error) {
-      if (error instanceof TelegramCallFailed || error instanceof TelegramUnauthorized) {
-        throw new ApiException(502, 'telegram_unavailable', 'Не удалось отправить приветствие');
-      }
-      throw error;
+    const failure = await deliverText(this.telegram, token, dialog.chatId, bot.greeting);
+    if (failure === 'unavailable') {
+      throw new ApiException(502, 'telegram_unavailable', 'Не удалось отправить приветствие');
     }
+    const sentAt = new Date();
+    await this.dialogs.saveMessage(newDialogMessage(dialog, {
+      updateId,
+      direction: 'out',
+      text: bot.greeting,
+      status: failure ? 'failed' : 'delivered',
+      failure,
+      createdAt: sentAt,
+    }));
+    await this.dialogs.recordActivity(dialog.id, sentAt, false);
   }
 }
 
@@ -103,6 +116,8 @@ function readUpdate(body: unknown): IncomingUpdate | null {
   if (!chat || (typeof chat.id !== 'number' && typeof chat.id !== 'string')) {
     return { updateId, message: null };
   }
+  const content = readContent(body.message);
+  if (!content) return { updateId, message: null };
   const from = isRecord(body.message.from) ? body.message.from : null;
   const first = typeof from?.first_name === 'string' ? from.first_name : '';
   const last = typeof from?.last_name === 'string' ? from.last_name : '';
@@ -111,9 +126,27 @@ function readUpdate(body: unknown): IncomingUpdate | null {
     message: {
       chatId: String(chat.id),
       chatType: typeof chat.type === 'string' ? chat.type : '',
-      text: typeof body.message.text === 'string' ? body.message.text : '',
+      ...content,
       clientName: [first, last].filter(Boolean).join(' '),
       clientUsername: typeof from?.username === 'string' ? from.username : '',
     },
   };
+}
+
+/** Медиа не скачиваем: остаются вид вложения и подпись. Служебные сообщения (null) в чат не попадают. */
+function readContent(message: Record<string, unknown>): MessageContent | null {
+  if (typeof message.text === 'string') return { text: message.text, media: null };
+  const media = mediaKind(message);
+  const caption = typeof message.caption === 'string' ? message.caption : '';
+  if (!media && !caption) return null;
+  return { text: caption, media: media ?? 'other' };
+}
+
+function mediaKind(message: Record<string, unknown>): MessageMedia | null {
+  if (message.photo !== undefined) return 'photo';
+  if (message.voice !== undefined) return 'voice';
+  if (message.sticker !== undefined) return 'sticker';
+  if (FILE_FIELDS.some((field) => message[field] !== undefined)) return 'file';
+  if (OTHER_CONTENT_FIELDS.some((field) => message[field] !== undefined)) return 'other';
+  return null;
 }

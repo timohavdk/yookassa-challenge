@@ -1,4 +1,5 @@
-import { randomUUID } from 'crypto';
+import { FakeTelegram, MemoryBots, MemoryDialogs } from '../../../test/bot-fakes';
+import { expectCode } from '../../../test/expect-api-error';
 import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../domain/secret-box';
 import { hashWebhookSecret } from '../domain/webhook-secret';
@@ -7,133 +8,17 @@ import {
   isStartCommand,
   maskBotToken,
 } from '../contract';
-import {
-  BotRepository,
-  StoredBot,
-  StoredDialog,
-  StoredDialogMessage,
-  UpsertDialogInput,
-} from './bot-repository';
 import { ConnectBot } from './connect-bot';
+import { DialogEvents } from './dialog-events';
 import { DisconnectBot } from './disconnect-bot';
 import { ReceiveTelegramUpdate } from './receive-update';
-import {
-  TelegramCallFailed,
-  TelegramClient,
-  TelegramIdentity,
-  WebhookRegistration,
-} from './telegram-client';
+import { TelegramIdentity } from './telegram-client';
 import { VerifyBot } from './verify-bot';
 
 const TOKEN = '123456789:AAHci8qFakeTokenValue1234567890';
 const OTHER = '987654321:BBHci8qOtherTokenValue1234567890';
 const SEVER: TelegramIdentity = { id: '9001', name: 'Север', username: 'sever_bot' };
 const OTHER_BOT: TelegramIdentity = { id: '9002', name: 'Другой', username: 'other_bot' };
-
-class MemoryBots implements BotRepository {
-  bots: StoredBot[] = [];
-  dialogs: StoredDialog[] = [];
-  messages: StoredDialogMessage[] = [];
-  updates: { botId: string; updateId: string }[] = [];
-  failNextSave = false;
-
-  async findByBusinessId(businessId: string): Promise<StoredBot | null> {
-    return this.bots.find((bot) => bot.businessId === businessId) ?? null;
-  }
-
-  async findByTelegramBotId(telegramBotId: string): Promise<StoredBot | null> {
-    return this.bots.find((bot) => bot.telegramBotId === telegramBotId) ?? null;
-  }
-
-  async findById(id: string): Promise<StoredBot | null> {
-    return this.bots.find((bot) => bot.id === id) ?? null;
-  }
-
-  async saveBot(bot: StoredBot): Promise<void> {
-    if (this.failNextSave) {
-      this.failNextSave = false;
-      const error = new Error('duplicate key value violates unique constraint') as Error & { code: string };
-      error.code = '23505';
-      throw error;
-    }
-    const index = this.bots.findIndex((item) => item.id === bot.id);
-    if (index >= 0) this.bots[index] = bot;
-    else this.bots.push(bot);
-  }
-
-  async deleteById(id: string): Promise<void> {
-    this.bots = this.bots.filter((bot) => bot.id !== id);
-  }
-
-  async isUpdateProcessed(botId: string, updateId: string): Promise<boolean> {
-    return this.updates.some((item) => item.botId === botId && item.updateId === updateId);
-  }
-
-  async markUpdateProcessed(botId: string, updateId: string): Promise<void> {
-    if (await this.isUpdateProcessed(botId, updateId)) return;
-    this.updates.push({ botId, updateId });
-  }
-
-  async upsertDialog(input: UpsertDialogInput): Promise<StoredDialog> {
-    const existing = this.dialogs.find((item) => item.botId === input.botId && item.chatId === input.chatId);
-    if (existing) {
-      existing.clientName = input.clientName;
-      existing.clientUsername = input.clientUsername;
-      return existing;
-    }
-    const created = { id: randomUUID(), ...input };
-    this.dialogs.push(created);
-    return created;
-  }
-
-  async saveMessage(message: StoredDialogMessage): Promise<void> {
-    const exists = this.messages.some((item) => (
-      item.dialogId === message.dialogId
-      && item.updateId === message.updateId
-      && item.direction === message.direction
-    ));
-    if (!exists) this.messages.push(message);
-  }
-
-  async hasOutbound(dialogId: string, updateId: string): Promise<boolean> {
-    return this.messages.some((item) => (
-      item.dialogId === dialogId && item.updateId === updateId && item.direction === 'out'
-    ));
-  }
-}
-
-class FakeTelegram implements TelegramClient {
-  calls: string[] = [];
-  identities = new Map<string, TelegramIdentity>();
-  webhooks = new Map<string, WebhookRegistration>();
-  sent: { token: string; chatId: string; text: string }[] = [];
-  failSet = false;
-  failDelete = false;
-  failSend = false;
-
-  async getMe(token: string): Promise<TelegramIdentity | null> {
-    this.calls.push('getMe');
-    return this.identities.get(token) ?? null;
-  }
-
-  async setWebhook(token: string, webhook: WebhookRegistration): Promise<void> {
-    this.calls.push('setWebhook');
-    if (this.failSet) throw new TelegramCallFailed('setWebhook');
-    this.webhooks.set(token, webhook);
-  }
-
-  async deleteWebhook(token: string): Promise<void> {
-    this.calls.push('deleteWebhook');
-    if (this.failDelete) throw new TelegramCallFailed('deleteWebhook');
-    this.webhooks.delete(token);
-  }
-
-  async sendMessage(token: string, chatId: string, text: string): Promise<void> {
-    this.calls.push('sendMessage');
-    if (this.failSend) throw new TelegramCallFailed('sendMessage');
-    this.sent.push({ token, chatId, text });
-  }
-}
 
 function update(text: string, chatType = 'private', updateId = 17) {
   return {
@@ -147,22 +32,10 @@ function update(text: string, chatType = 'private', updateId = 17) {
   };
 }
 
-async function expectCode(run: Promise<unknown>, status: number, code: string) {
-  try {
-    await run;
-    throw new Error(`expected ${code}`);
-  } catch (error) {
-    if (error instanceof Error && error.message === `expected ${code}`) throw error;
-    expect(error).toBeInstanceOf(ApiException);
-    const api = error as ApiException;
-    expect(api.getStatus()).toBe(status);
-    expect(api.getResponse()).toMatchObject({ code });
-  }
-}
-
 describe('подключение чат-бота', () => {
   const box = new SecretBox(Buffer.alloc(32, 7));
   let bots: MemoryBots;
+  let dialogs: MemoryDialogs;
   let telegram: FakeTelegram;
   let verify: VerifyBot;
   let connectBot: ConnectBot;
@@ -171,13 +44,14 @@ describe('подключение чат-бота', () => {
 
   beforeEach(() => {
     bots = new MemoryBots();
+    dialogs = new MemoryDialogs();
     telegram = new FakeTelegram();
-    telegram.identities.set(TOKEN, SEVER);
-    telegram.identities.set(OTHER, OTHER_BOT);
+    telegram.allow(TOKEN, SEVER);
+    telegram.allow(OTHER, OTHER_BOT);
     verify = new VerifyBot(bots, telegram);
     connectBot = new ConnectBot(bots, telegram, box, { webhookBaseUrl: 'https://hooks.example' });
     disconnect = new DisconnectBot(bots, telegram, box);
-    receive = new ReceiveTelegramUpdate(bots, telegram, box);
+    receive = new ReceiveTelegramUpdate(bots, dialogs, telegram, box, new DialogEvents());
   });
 
   it('masks the token and recognises /start', () => {
@@ -318,7 +192,7 @@ describe('подключение чат-бота', () => {
     const savedId = (await connect()).telegramBotId;
     const hook = telegram.webhooks.get(TOKEN);
     await receive.execute(bots.bots[0]?.id ?? '', hook?.secretToken, update('/start'));
-    expect(bots.dialogs).toHaveLength(1);
+    expect(dialogs.dialogs).toHaveLength(1);
 
     const view = await disconnect.execute('biz-1');
     expect(view.status).toBe('disconnected');
@@ -326,8 +200,8 @@ describe('подключение чат-бота', () => {
     expect(telegram.webhooks.size).toBe(0);
     expect(bots.bots[0]?.tokenCiphertext).toBeNull();
     expect(bots.bots[0]?.secretHash).toBeNull();
-    expect(bots.dialogs).toHaveLength(1);
-    expect(bots.messages).toHaveLength(2);
+    expect(dialogs.dialogs).toHaveLength(1);
+    expect(dialogs.messages).toHaveLength(2);
     await expectCode(
       receive.execute(bots.bots[0]?.id ?? '', hook?.secretToken, update('/start hello')),
       401,
@@ -351,22 +225,22 @@ describe('подключение чат-бота', () => {
     const secret = telegram.webhooks.get(TOKEN)?.secretToken;
     await expectCode(receive.execute(id, undefined, update('/start')), 401, 'invalid_secret');
     await expectCode(receive.execute(id, 'wrong-secret', update('/start')), 401, 'invalid_secret');
-    expect(bots.dialogs).toHaveLength(0);
+    expect(dialogs.dialogs).toHaveLength(0);
 
     await receive.execute(id, secret, {});
-    expect(bots.dialogs).toHaveLength(0);
+    expect(dialogs.dialogs).toHaveLength(0);
 
     await receive.execute(id, secret, update('/start ref', 'group', 1));
-    expect(bots.dialogs).toHaveLength(0);
+    expect(dialogs.dialogs).toHaveLength(0);
 
     await receive.execute(id, secret, update('хочу торт', 'private', 2));
-    expect(bots.messages.map((message) => message.direction)).toEqual(['in']);
+    expect(dialogs.messages.map((message) => message.direction)).toEqual(['in']);
     expect(telegram.sent).toHaveLength(0);
 
     await receive.execute(id, secret, update('/start', 'private', 3));
     expect(telegram.sent).toEqual([{ token: TOKEN, chatId: '77', text: 'Здравствуйте' }]);
-    expect(bots.messages.filter((message) => message.direction === 'out')).toHaveLength(1);
-    expect(bots.dialogs[0]).toMatchObject({ clientName: 'Анна', clientUsername: 'anna', businessId: 'biz-1' });
+    expect(dialogs.messages.filter((message) => message.direction === 'out')).toHaveLength(1);
+    expect(dialogs.dialogs[0]).toMatchObject({ clientName: 'Анна', clientUsername: 'anna', businessId: 'biz-1' });
 
     await receive.execute(id, secret, update('/start', 'private', 3));
     expect(telegram.sent).toHaveLength(1);
