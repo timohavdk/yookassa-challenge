@@ -1,27 +1,27 @@
 <script setup lang="ts">
 import type { AgentSessionView, InvoiceDraftView, InvoiceLineView } from '~/shared/api/invoices'
-import { useQueryClient } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '~/shared/api/client'
-import { sendDialogMessage } from '~/shared/api/dialogs'
+import { fetchDialog, sendDialogMessage } from '~/shared/api/dialogs'
 import {
-  PAYMENT_RECEIVED_TEMPLATE,
-  REFUND_NOTICE_TEMPLATE,
-  STALE_DRAFT_TEXT,
-  YOOKASSA_CONNECT_PATH,
   addAgentContext,
   confirmInvoice,
   confirmRefund,
   invoiceDraftViewSchema,
   openAgentSession,
+  PAYMENT_RECEIVED_TEMPLATE,
   postAgentMessage,
+  REFUND_NOTICE_TEMPLATE,
   sendPaymentReceived,
   sendRefundNotice,
   setAgentMode,
+  STALE_DRAFT_TEXT,
   syncInvoice,
   updateInvoiceDraft,
+  YOOKASSA_CONNECT_PATH,
 } from '~/shared/api/invoices'
 import { dialogKey, storeInvoices } from '../model/dialog-cache'
-import { INVOICE_STATUS_LABELS, formatAmount, formatCheckedAt } from '../model/format'
+import { formatAmount, formatCheckedAt, INVOICE_STATUS_LABELS } from '../model/format'
 
 const props = defineProps<{
   dialogId: string
@@ -47,6 +47,19 @@ const discount = ref('0.00')
 const description = ref('')
 const receiptContact = ref('')
 const lines = ref<InvoiceLineView[]>([])
+
+const dialog = useQuery({
+  queryKey: computed(() => dialogKey(props.dialogId)),
+  queryFn: () => fetchDialog(props.dialogId),
+})
+
+watch(() => dialog.data.value?.invoices, (invoices) => {
+  const draft = session.value?.draft
+  if (!draft || !invoices)
+    return
+  if (invoices.some(invoice => invoice.id === draft.id && invoice.stale))
+    draft.stale = true
+})
 
 const yookassaRequired = computed(() => loadError.value?.code === 'yookassa_required')
 const connectPath = computed(() => loadError.value?.connectPath || YOOKASSA_CONNECT_PATH)
@@ -77,7 +90,9 @@ async function load() {
     applySession(await openAgentSession(props.dialogId))
   }
   catch (error) {
-    loadError.value = error instanceof ApiError ? error : new ApiError(0, { code: 'network', message: 'Нет связи с сервером' })
+    loadError.value = error instanceof ApiError
+      ? error
+      : new ApiError(0, { code: 'network', message: 'Нет связи с сервером' })
   }
   finally {
     loading.value = false
@@ -89,7 +104,16 @@ watch(() => props.dialogId, () => {
   void load()
 }, { immediate: true })
 
-async function run(action: () => Promise<void>) {
+function draftBody() {
+  return {
+    lines: lines.value,
+    discount: discount.value,
+    description: description.value,
+    receiptContact: receiptContact.value,
+  }
+}
+
+async function withBusy(action: () => Promise<void>) {
   busy.value = true
   actionError.value = ''
   try {
@@ -103,25 +127,27 @@ async function run(action: () => Promise<void>) {
         applyDraft(parsed.data)
       }
     }
-    actionError.value = error instanceof ApiError ? error.message : 'Не удалось выполнить действие'
+    actionError.value = error instanceof ApiError
+      ? error.message
+      : 'Не удалось выполнить действие'
   }
   finally {
     busy.value = false
   }
 }
 
-async function ask(message = text.value) {
+async function tellAgent(message = text.value) {
   const value = message.trim()
   if (!value)
     return
-  await run(async () => {
+  await withBusy(async () => {
     applySession(await postAgentMessage(props.dialogId, value))
     text.value = ''
   })
 }
 
 async function choose(mode: 'new' | 'replace') {
-  await run(async () => {
+  await withBusy(async () => {
     applySession(await setAgentMode(props.dialogId, mode))
   })
 }
@@ -130,15 +156,14 @@ async function saveDraft() {
   const draft = session.value?.draft
   if (!draft)
     return
-  await run(async () => {
-    const updated = await updateInvoiceDraft(draft.id, {
-      lines: lines.value,
-      discount: discount.value,
-      description: description.value,
-      receiptContact: receiptContact.value,
-    })
-    if (session.value)
-      session.value = { ...session.value, draft: { ...updated, discountHint: session.value.discountHint } }
+  await withBusy(async () => {
+    const updated = await updateInvoiceDraft(draft.id, draftBody())
+    if (session.value) {
+      session.value = {
+        ...session.value,
+        draft: { ...updated, discountHint: session.value.discountHint },
+      }
+    }
     applyDraft(updated)
   })
 }
@@ -147,13 +172,8 @@ async function sendDraft() {
   const draft = session.value?.draft
   if (!draft)
     return
-  await run(async () => {
-    const updated = await updateInvoiceDraft(draft.id, {
-      lines: lines.value,
-      discount: discount.value,
-      description: description.value,
-      receiptContact: receiptContact.value,
-    })
+  await withBusy(async () => {
+    const updated = await updateInvoiceDraft(draft.id, draftBody())
     const confirmed = await confirmInvoice(updated.id)
     actionError.value = confirmed.alreadyConfirmed
       ? 'Счёт уже создан, повторный платёж не создаётся'
@@ -169,7 +189,9 @@ async function sendDraft() {
       }
     }
     storeInvoices(queryClient, [confirmed.invoice])
-    await queryClient.invalidateQueries({ queryKey: dialogKey(props.dialogId) })
+    await queryClient.invalidateQueries({
+      queryKey: dialogKey(props.dialogId),
+    })
   })
 }
 
@@ -177,36 +199,44 @@ async function sendQuestion() {
   const value = question.value.trim()
   if (!value)
     return
-  await run(async () => {
+  await withBusy(async () => {
     await sendDialogMessage(props.dialogId, { text: value })
-    await queryClient.invalidateQueries({ queryKey: dialogKey(props.dialogId) })
+    await queryClient.invalidateQueries({
+      queryKey: dialogKey(props.dialogId),
+    })
   })
 }
 
 async function refreshInvoice(invoiceId: string) {
-  await run(async () => {
+  await withBusy(async () => {
     const invoice = await syncInvoice(invoiceId)
     storeInvoices(queryClient, [invoice])
     if (!session.value)
       return
     session.value = {
       ...session.value,
-      invoices: session.value.invoices.map(item => item.id === invoice.id ? invoice : item),
+      invoices: session.value.invoices.map(item => item.id === invoice.id
+        ? invoice
+        : item),
     }
   })
 }
 
 async function sendPaid() {
-  await run(async () => {
+  await withBusy(async () => {
     await sendPaymentReceived(props.dialogId, paidTemplate.value)
-    await queryClient.invalidateQueries({ queryKey: dialogKey(props.dialogId) })
+    await queryClient.invalidateQueries({
+      queryKey: dialogKey(props.dialogId),
+    })
   })
 }
 
 async function sendRefunded() {
-  await run(async () => {
+  await withBusy(async () => {
     await sendRefundNotice(props.dialogId, refundTemplate.value)
-    await queryClient.invalidateQueries({ queryKey: dialogKey(props.dialogId) })
+    await queryClient.invalidateQueries({
+      queryKey: dialogKey(props.dialogId),
+    })
   })
 }
 
@@ -214,13 +244,15 @@ async function approveRefund() {
   const refund = session.value?.refund
   if (!refund)
     return
-  await run(async () => {
+  await withBusy(async () => {
     const confirmed = await confirmRefund(refund.id, reason.value)
     if (session.value) {
       session.value = {
         ...session.value,
         refund: confirmed.refund,
-        invoices: session.value.invoices.map(item => item.id === confirmed.invoice.id ? confirmed.invoice : item),
+        invoices: session.value.invoices.map(item => item.id === confirmed.invoice.id
+          ? confirmed.invoice
+          : item),
       }
     }
     storeInvoices(queryClient, [confirmed.invoice])
@@ -228,7 +260,7 @@ async function approveRefund() {
 }
 
 async function useContext() {
-  await run(async () => {
+  await withBusy(async () => {
     applySession(await addAgentContext(props.dialogId, props.selectedMessageIds))
   })
 }
@@ -293,10 +325,10 @@ function addManualLine() {
           <p v-if="invoice.doublePaid" role="alert">
             Клиент оплатил заменённый счёт
           </p>
-          <button v-if="invoice.status === 'canceled'" type="button" @click="ask('Выставить счёт')">
+          <button v-if="invoice.status === 'canceled'" type="button" @click="tellAgent('Выставить счёт')">
             Выставить счёт повторно
           </button>
-          <button v-if="invoice.doublePaid" type="button" @click="ask('Оформи возврат')">
+          <button v-if="invoice.doublePaid" type="button" @click="tellAgent('Оформи возврат')">
             Оформить возврат
           </button>
           <button type="button" :disabled="busy" @click="refreshInvoice(invoice.id)">
@@ -344,7 +376,7 @@ function addManualLine() {
         <p v-if="session.draft.stale" role="status" :class="$style.warn">
           {{ STALE_DRAFT_TEXT }}
         </p>
-        <button v-if="session.draft.stale" type="button" :disabled="busy" @click="ask('Пересобери счёт')">
+        <button v-if="session.draft.stale" type="button" :disabled="busy" @click="tellAgent('Пересобери счёт')">
           Пересобрать
         </button>
         <p v-if="session.draft.paymentError" role="alert" :class="$style.error">
@@ -358,8 +390,7 @@ function addManualLine() {
             <input v-model="line.name" :aria-label="`Название позиции ${index + 1}`" :readonly="!line.manual" :class="$style.field">
             <span v-if="line.manual">Цена введена вручную</span>
             <input v-model="line.quantity" inputmode="decimal" :aria-label="`Количество: ${line.name || index + 1}`" :class="$style.field">
-            <input v-if="line.manual" v-model="line.price" inputmode="decimal" :aria-label="`Цена: ${line.name || index + 1}`" :class="$style.field">
-            <span v-else>{{ formatAmount(line.price) }}</span>
+            <input v-model="line.price" inputmode="decimal" :aria-label="`Цена: ${line.name || index + 1}`" :class="$style.field">
             <span>{{ line.description }}</span>
           </li>
         </ul>
@@ -421,7 +452,7 @@ function addManualLine() {
       </form>
 
       <div :class="$style.composer">
-        <UButton type="button" :disabled="busy" @click="ask('Выставить счёт')">
+        <UButton type="button" :disabled="busy" @click="tellAgent('Выставить счёт')">
           Выставить счёт
         </UButton>
         <button type="button" :disabled="busy || selectedMessageIds.length === 0" @click="useContext">
@@ -429,9 +460,9 @@ function addManualLine() {
         </button>
         <label :class="$style.label">
           Сообщение агенту
-          <textarea v-model="text" aria-label="Сообщение агенту" :class="$style.field" @keydown.enter.exact.prevent="ask()" />
+          <textarea v-model="text" aria-label="Сообщение агенту" :class="$style.field" @keydown.enter.exact.prevent="tellAgent()" />
         </label>
-        <UButton type="button" :disabled="busy" @click="ask()">
+        <UButton type="button" :disabled="busy" @click="tellAgent()">
           Спросить
         </UButton>
       </div>
@@ -515,7 +546,7 @@ function addManualLine() {
 
 .manual {
   padding: 8px;
-  background: #fff4e5;
+  background: #f7fafc;
   border: 1px solid #ff9500;
   border-radius: 8px;
 }

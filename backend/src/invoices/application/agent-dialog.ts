@@ -106,7 +106,10 @@ export class AgentDialog {
     const text = readText(body);
     const session = await this.requireSession(businessId, dialogId);
     session.messages.push(this.message('entrepreneur', text));
-    if (foldPayment(text)) await this.syncDialog(businessId, dialogId);
+    const folded = text.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+    if (folded.includes('оплат') && !folded.includes('возврат')) {
+      await this.syncDialog(businessId, dialogId);
+    }
     await this.turn(session, text, state);
     return this.view(session, await this.store.listByDialog(businessId, dialogId), state);
   }
@@ -469,15 +472,18 @@ export class AgentDialog {
       if (!source) throw new ApiException(422, 'unknown_catalog_item', UNKNOWN_ITEM_MESSAGE);
       const type = source.type === 'service' ? 'service' : 'product';
       const vat = (VAT_RATES as readonly string[]).includes(source.vatRate) ? source.vatRate as VatRate : 'none';
+      const catalogPrice = item?.price ?? previous?.price ?? '0.00';
+      const typed = parseMoney(line.price);
+      const overridden = typed !== null && formatMoney(typed) !== catalogPrice;
       return {
         catalogItemId: line.catalogItemId,
-        name: 'name' in source ? source.name : previous?.name ?? '',
+        name: source.name,
         description: source.description,
         type,
         quantity,
-        price: item?.price ?? previous?.price ?? '0.00',
+        price: overridden ? formatMoney(typed as number) : catalogPrice,
         vatRate: vat,
-        manual: false,
+        manual: overridden,
       };
     }
     const price = parseMoney(line.price);
@@ -643,10 +649,6 @@ function planInvoice(invoice: StoredInvoice) {
     doublePaid: invoice.doublePaid,
     lines: invoice.lines.map((line) => ({ name: line.name })),
   };
-}
-
-function foldPayment(text: string): boolean {
-  return text.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes('оплат');
 }
 
 interface PatchLine {

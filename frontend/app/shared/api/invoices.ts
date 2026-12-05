@@ -18,7 +18,15 @@ export const REFUND_NOTICE_TEMPLATE = 'Возврат оформлен. День
 export const STALE_DRAFT_TEXT = 'Черновик мог устареть: клиент написал новое сообщение.'
 
 const catalogTypeSchema = z.enum(['product', 'service'])
-const vatRateSchema = z.enum(['none', '0', '5', '7', '10', '20', '22'])
+const vatRateSchema = z.enum([
+  'none',
+  '0',
+  '5',
+  '7',
+  '10',
+  '20',
+  '22',
+])
 
 export const catalogMatchSchema = z.object({
   id: z.string(),

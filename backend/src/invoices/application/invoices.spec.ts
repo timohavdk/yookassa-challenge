@@ -222,13 +222,19 @@ describe('работа с агентом по диалогу', () => {
     expect(asked.draft?.discount).toBe('0.00');
 
     const patched = await agent.updateDraft(BUSINESS, asked.draft?.id ?? '', {
-      lines: asked.draft?.lines.map((line) => ({ ...line, price: '1.00' })),
+      lines: asked.draft?.lines.map((line) => (
+        line.name === 'Медовик' ? { ...line, price: '2000.00' } : line
+      )),
       discount: '500.00',
       description: asked.draft?.description,
       receiptContact: '',
     });
-    expect(patched.lines.find((line) => line.name === 'Медовик')?.price).toBe('2500.00');
-    expect(patched.amount).toBe('5000.00');
+    expect(patched.lines.find((line) => line.name === 'Медовик')).toMatchObject({
+      price: '2000.00',
+      manual: true,
+    });
+    expect(patched.lines.find((line) => line.name === 'Доставка')?.price).toBe('500.00');
+    expect(patched.amount).toBe('4000.00');
 
     const sent = await agent.confirm(BUSINESS, patched.id);
     expect(sent.alreadyConfirmed).toBe(false);
@@ -307,6 +313,30 @@ describe('работа с агентом по диалогу', () => {
     await store.markDraftsStale(BUSINESS, dialogId);
     const view = await agent.open(BUSINESS, dialogId);
     expect(view.draft?.stale).toBe(true);
+  });
+
+  it('просьба о возврате не превращается в проверку оплаты', () => {
+    const planned = planDialog({
+      entrepreneurText: 'Клиент оплатил, оформи возврат медовика',
+      clientText: '',
+      catalog: [HONEY, DELIVERY],
+      invoices: [{
+        id: 'paid-1',
+        description: 'Счёт',
+        amount: '5500.00',
+        status: 'paid',
+        checkedAt: null,
+        doublePaid: false,
+        lines: [{ name: 'Медовик' }, { name: 'Доставка' }],
+      }],
+      mode: null,
+      receiptRequired: false,
+      receiptContact: '',
+      businessDescription: '',
+      notices: [],
+      draftLineNames: [],
+    });
+    expect(planned.refund).toMatchObject({ invoiceId: 'paid-1', full: false, names: ['Медовик'] });
   });
 
   it('план спрашивает количество и не подставляет цену из реплики', () => {

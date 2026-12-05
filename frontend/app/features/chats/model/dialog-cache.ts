@@ -22,10 +22,17 @@ export function storeSummary(queryClient: QueryClient, summary: DialogSummary) {
 export function storeInvoices(queryClient: QueryClient, invoices: DialogInvoiceView[]) {
   const dialogIds = new Set(invoices.map(invoice => invoice.dialogId).filter(Boolean))
   for (const dialogId of dialogIds) {
-    const next = invoices.filter(invoice => invoice.dialogId === dialogId)
-    queryClient.setQueryData<DialogView>(dialogKey(dialogId), current => current && {
-      ...current,
-      invoices: next,
+    const incoming = invoices.filter(invoice => invoice.dialogId === dialogId)
+    queryClient.setQueryData<DialogView>(dialogKey(dialogId), (current) => {
+      if (!current)
+        return current
+      const byId = new Map(incoming.map(invoice => [invoice.id, invoice]))
+      const merged = current.invoices.map(invoice => byId.get(invoice.id) ?? invoice)
+      for (const invoice of incoming) {
+        if (!current.invoices.some(item => item.id === invoice.id))
+          merged.push(invoice)
+      }
+      return { ...current, invoices: merged }
     })
   }
 }

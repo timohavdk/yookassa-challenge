@@ -154,14 +154,16 @@ export function createApiMock(): ApiMock {
     dialogEventsGate: Promise.resolve(),
     dialogEventsCalls: 0,
     agentConnected: false,
-    agentMatches: [{
-      id: 'item-honey',
-      name: 'Медовик',
-      description: 'Торт на меду',
-      type: 'product',
-      price: '2500.00',
-      vatRate: '20',
-    }],
+    agentMatches: [
+      {
+        id: 'item-honey',
+        name: 'Медовик',
+        description: 'Торт на меду',
+        type: 'product',
+        price: '2500.00',
+        vatRate: '20',
+      },
+    ],
     agentManual: false,
     agentStale: false,
     agentChoice: false,
@@ -609,7 +611,9 @@ function sessionPayload(mock: ApiMock, dialogId: string) {
 }
 
 function reprice(draft: Record<string, unknown>) {
-  const lines = Array.isArray(draft.lines) ? draft.lines as Record<string, unknown>[] : []
+  const lines = Array.isArray(draft.lines)
+    ? draft.lines as Record<string, unknown>[]
+    : []
   let subtotal = 0
   for (const line of lines) {
     const amount = Math.round(Number(line.price) * Number(line.quantity) * 100)
@@ -624,17 +628,19 @@ function reprice(draft: Record<string, unknown>) {
 function buildDraft(mock: ApiMock, dialogId: string) {
   const match = mock.agentMatches[0]
   const lines = match
-    ? [{
-        catalogItemId: match.id,
-        name: match.name,
-        description: match.description,
-        type: match.type,
-        quantity: '2',
-        price: match.price,
-        vatRate: match.vatRate,
-        manual: false,
-        amount: (Number(match.price) * 2).toFixed(2),
-      }]
+    ? [
+        {
+          catalogItemId: match.id,
+          name: match.name,
+          description: match.description,
+          type: match.type,
+          quantity: '2',
+          price: match.price,
+          vatRate: match.vatRate,
+          manual: false,
+          amount: (Number(match.price) * 2).toFixed(2),
+        },
+      ]
     : []
   if (mock.agentManual) {
     lines.push({
@@ -688,7 +694,9 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
     return {
       status: dialog ? 200 : 404,
       body: dialog
-        ? { invoices: dialog.invoices.map(invoice => invoicePayload(dialog.id, invoice)) }
+        ? {
+            invoices: dialog.invoices.map(invoice => invoicePayload(dialog.id, invoice)),
+          }
         : { code: 'dialog_not_found', message: 'Диалог не найден' },
     }
   }
@@ -704,9 +712,15 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
         invoice.status = 'paid'
         invoice.checkedAt = '2026-12-05T12:00:00.000Z'
       }
-      return { status: 200, body: invoicePayload(dialog.id, invoice) }
+      return {
+        status: 200,
+        body: invoicePayload(dialog.id, invoice),
+      }
     }
-    return { status: 404, body: { code: 'invoice_not_found', message: 'Счёт не найден' } }
+    return {
+      status: 404,
+      body: { code: 'invoice_not_found', message: 'Счёт не найден' },
+    }
   }
 
   const sessionPath = /^\/dialogs\/([^/]+)\/agent\/(session|messages|context|mode)$/.exec(path)
@@ -726,15 +740,30 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
     if (action === 'messages') {
       const text = String(body.text ?? '')
       mock.agentTexts.push(text)
-      mock.agentMessages.push({ id: `u-${mock.agentTexts.length}`, role: 'entrepreneur', text, createdAt: '2026-12-05T11:00:00.000Z' })
+      mock.agentMessages.push({
+        id: `u-${mock.agentTexts.length}`,
+        role: 'entrepreneur',
+        text,
+        createdAt: '2026-12-05T11:00:00.000Z',
+      })
       if (text.includes('Выставить счёт') && mock.agentChoice && !mock.agentDraft) {
-        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Есть неоплаченный счёт. Выставить новый или заменить существующий?', createdAt: '2026-12-05T11:00:01.000Z' })
+        mock.agentMessages.push({
+          id: `a-${mock.agentTexts.length}`,
+          role: 'agent',
+          text: 'Есть неоплаченный счёт. Выставить новый или заменить существующий?',
+          createdAt: '2026-12-05T11:00:01.000Z',
+        })
       }
       else if (text.includes('Выставить') || text.includes('Пересоб')) {
         if (text.includes('Пересоб'))
           mock.agentStale = false
         mock.agentDraft = buildDraft(mock, dialogId)
-        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Собрал черновик. Проверьте позиции и нажмите «Подтвердить и отправить».', createdAt: '2026-12-05T11:00:01.000Z' })
+        mock.agentMessages.push({
+          id: `a-${mock.agentTexts.length}`,
+          role: 'agent',
+          text: 'Собрал черновик. Проверьте позиции и нажмите «Подтвердить и отправить».',
+          createdAt: '2026-12-05T11:00:01.000Z',
+        })
       }
       else if (text.includes('возврат')) {
         mock.agentRefund = {
@@ -747,30 +776,55 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
           status: 'draft',
           error: null,
         }
-        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Черновик полного возврата. Сумму считает система.', createdAt: '2026-12-05T11:00:01.000Z' })
+        mock.agentMessages.push({
+          id: `a-${mock.agentTexts.length}`,
+          role: 'agent',
+          text: 'Черновик полного возврата. Сумму считает система.',
+          createdAt: '2026-12-05T11:00:01.000Z',
+        })
       }
       else {
-        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Могу выставить счёт по переписке, проверить оплату или оформить возврат.', createdAt: '2026-12-05T11:00:01.000Z' })
+        mock.agentMessages.push({
+          id: `a-${mock.agentTexts.length}`,
+          role: 'agent',
+          text: 'Могу выставить счёт по переписке, проверить оплату или оформить возврат.',
+          createdAt: '2026-12-05T11:00:01.000Z',
+        })
       }
     }
     if (action === 'context') {
-      mock.agentContextIds = Array.isArray(body.messageIds) ? body.messageIds.map(String) : []
+      mock.agentContextIds = Array.isArray(body.messageIds)
+        ? body.messageIds.map(String)
+        : []
     }
     if (action === 'mode') {
       mock.agentChoice = false
       mock.agentDraft = buildDraft(mock, dialogId)
-      if (mock.agentDraft)
-        mock.agentDraft.replacesInvoiceId = body.mode === 'replace' ? 'inv-old' : null
+      if (mock.agentDraft) {
+        mock.agentDraft.replacesInvoiceId = body.mode === 'replace'
+          ? 'inv-old'
+          : null
+      }
     }
     if (action === 'session' && mock.agentMessages.length === 0) {
-      mock.agentMessages.push({ id: 'a-open', role: 'agent', text: 'Могу собрать счёт по переписке с клиентом.', createdAt: '2026-12-05T10:00:00.000Z' })
+      mock.agentMessages.push({
+        id: 'a-open',
+        role: 'agent',
+        text: 'Могу собрать счёт по переписке с клиентом.',
+        createdAt: '2026-12-05T10:00:00.000Z',
+      })
     }
-    return { status: 200, body: sessionPayload(mock, dialogId) }
+    return {
+      status: 200,
+      body: sessionPayload(mock, dialogId),
+    }
   }
 
   const patch = /^\/invoices\/([^/]+)$/.exec(path)
   if (method === 'PATCH' && patch && mock.agentDraft) {
-    const incoming = Array.isArray(body.lines) ? body.lines as Record<string, unknown>[] : []
+    const incoming = Array.isArray(body.lines)
+      ? body.lines as Record<string, unknown>[]
+      : []
     const current = mock.agentDraft.lines as Record<string, unknown>[]
     mock.agentDraft.lines = incoming.map((line) => {
       const previous = current.find(item => item.catalogItemId && item.catalogItemId === line.catalogItemId)
@@ -778,8 +832,12 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
       return {
         ...(previous ?? line),
         quantity: String(line.quantity ?? previous?.quantity ?? '1'),
-        price: manual ? String(line.price ?? '') : String(previous?.price ?? line.price ?? ''),
-        name: manual ? String(line.name ?? '') : String(previous?.name ?? line.name ?? ''),
+        price: manual
+          ? String(line.price ?? '')
+          : String(previous?.price ?? line.price ?? ''),
+        name: manual
+          ? String(line.name ?? '')
+          : String(previous?.name ?? line.name ?? ''),
         manual,
       }
     })
@@ -805,7 +863,11 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
     if (existing) {
       return {
         status: 200,
-        body: { invoice: invoicePayload(dialogId, existing), deliveryFailure: existing.deliveryFailure ?? null, alreadyConfirmed: true },
+        body: {
+          invoice: invoicePayload(dialogId, existing),
+          deliveryFailure: existing.deliveryFailure ?? null,
+          alreadyConfirmed: true,
+        },
       }
     }
     const issued: InvoiceMock = {
@@ -823,7 +885,11 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
     mock.agentDraft = null
     return {
       status: 200,
-      body: { invoice: invoicePayload(dialogId, issued), deliveryFailure: mock.agentDeliveryFailure, alreadyConfirmed: false },
+      body: {
+        invoice: invoicePayload(dialogId, issued),
+        deliveryFailure: mock.agentDeliveryFailure,
+        alreadyConfirmed: false,
+      },
     }
   }
 
@@ -837,15 +903,27 @@ function agentRoute(mock: ApiMock, method: string, path: string, body: Record<st
     return {
       status: 200,
       body: {
-        invoice: invoice && dialog ? invoicePayload(dialog.id, invoice) : { id: 'inv', dialogId: dialog?.id ?? '', description: '', amount: '0.00', status: 'refunded', createdAt: '2026-12-05T11:00:00.000Z' },
+        invoice: invoice && dialog
+          ? invoicePayload(dialog.id, invoice)
+          : {
+              id: 'inv',
+              dialogId: dialog?.id ?? '',
+              description: '',
+              amount: '0.00',
+              status: 'refunded',
+              createdAt: '2026-12-05T11:00:00.000Z',
+            },
         refund: mock.agentRefund,
       },
     }
   }
 
-  if (method === 'POST' && /^\/dialogs\/[^/]+\/templates\/(payment-received|refund)$/.test(path)) {
+  if (method === 'POST' && /^\/dialogs\/[^/]+\/templates\/(?:payment-received|refund)$/.test(path)) {
     const dialogId = path.split('/')[2] ?? ''
-    mock.sentMessages.push({ dialogId, text: String(body.text ?? '') })
+    mock.sentMessages.push({
+      dialogId,
+      text: String(body.text ?? ''),
+    })
     return {
       status: 200,
       body: {

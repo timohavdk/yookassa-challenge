@@ -80,10 +80,10 @@ export function planDialog(input: PlanInput): Plan {
   const pending = input.invoices.find((invoice) => invoice.status === 'pending') ?? null;
   const mode = resolveMode(folded, input.mode, pending?.id ?? null);
 
+  if (wantsRefund(folded)) return refundPlan(input, folded, hint);
   if (asksPayment(folded)) {
     return plan({ reply: paymentReply(input.invoices), discountHint: hint });
   }
-  if (wantsRefund(folded)) return refundPlan(input, folded, hint);
   if (wantsRemoval(folded)) return removalPlan(input, folded, hint);
   if (wantsInvoice(folded) || mode.explicit) {
     if (pending && !mode.resolved) {
@@ -182,7 +182,7 @@ function refundPlan(input: PlanInput, folded: string, hint: string | null): Plan
   const named = payable.find((invoice) => invoice.description && folded.includes(fold(invoice.description)));
   const target = named ?? payable[payable.length - 1];
   if (!target) return plan({ reply: REFUND_ONLY_PAID, discountHint: hint });
-  const names = target.lines.map((line) => line.name).filter((name) => folded.includes(fold(name)));
+  const names = target.lines.map((line) => line.name).filter((name) => mentions(folded, name));
   const partial = names.length > 0 && !folded.includes('полн');
   return plan({
     reply: partial ? REFUND_PARTIAL_TEXT : REFUND_FULL_TEXT,
@@ -220,6 +220,14 @@ function wantsRefund(folded: string): boolean {
 
 function wantsRemoval(folded: string): boolean {
   return folded.includes('убер') || folded.includes('удал');
+}
+
+function mentions(folded: string, name: string): boolean {
+  const token = fold(name);
+  if (!token) return false;
+  if (folded.includes(token)) return true;
+  const stem = token.slice(0, 6);
+  return stem.length >= 4 && folded.includes(stem);
 }
 
 function wantsInvoice(folded: string): boolean {
