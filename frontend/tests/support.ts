@@ -482,6 +482,10 @@ export async function installApi(page: Page, mock: ApiMock) {
         return
       }
       if (method === 'POST' && action === '/messages') {
+        if (!mock.authorized) {
+          await fulfill(route, 401, { code: 'unauthorized', message: 'Нет сессии' })
+          return
+        }
         const text = String(body.text ?? '').trim()
         mock.sentMessages.push({ dialogId: dialog.id, text })
         const createdAt = new Date().toISOString()

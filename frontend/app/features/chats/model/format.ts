@@ -8,6 +8,16 @@ const DELIVERY_LABELS: Record<MessageStatus, string> = {
   failed: 'Не доставлено',
 }
 
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  draft: 'Черновик',
+  pending: 'Ожидает оплаты',
+  paid: 'Оплачен',
+  canceled: 'Отменён',
+  replaced: 'Заменён',
+  partially_refunded: 'Частично возвращён',
+  refunded: 'Возвращён',
+}
+
 export type InvoiceTone = 'ok' | 'wait' | 'off'
 
 const INVOICE_TONES: Record<InvoiceStatus, InvoiceTone> = {

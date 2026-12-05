@@ -8,6 +8,8 @@ import {
   WebhookRegistration,
 } from '../application/telegram-client';
 
+const TELEGRAM_TIMEOUT_MS = 10_000;
+
 interface TelegramPayload {
   ok?: boolean;
   error_code?: number;
@@ -60,6 +62,7 @@ export class HttpTelegramClient implements TelegramClient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
         redirect: 'manual',
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
     } catch {
       throw new TelegramCallFailed(method);

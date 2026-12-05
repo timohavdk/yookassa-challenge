@@ -1,26 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../domain/secret-box';
 import { webhookSecretMatches } from '../domain/webhook-secret';
 import { INVALID_SECRET_MESSAGE, MessageMedia, isStartCommand } from '../contract';
 import { BOT_REPOSITORY, BotRepository, StoredBot } from './bot-repository';
+import { deliverText } from './deliver-text';
 import { DialogEvents } from './dialog-events';
-import { DIALOG_REPOSITORY, DialogRepository, StoredDialog } from './dialog-repository';
+import { DIALOG_REPOSITORY, DialogRepository, StoredDialog, newDialogMessage } from './dialog-repository';
 import { isRecord } from './record';
-import {
-  TELEGRAM_CLIENT,
-  TelegramCallFailed,
-  TelegramChatForbidden,
-  TelegramClient,
-  TelegramUnauthorized,
-} from './telegram-client';
+import { TELEGRAM_CLIENT, TelegramClient } from './telegram-client';
 
-interface IncomingMessage {
-  chatId: string;
-  chatType: string;
+interface MessageContent {
   text: string;
   media: MessageMedia | null;
+}
+
+interface IncomingMessage extends MessageContent {
+  chatId: string;
+  chatType: string;
   clientName: string;
   clientUsername: string;
 }
@@ -31,6 +28,7 @@ interface IncomingUpdate {
 }
 
 const FILE_FIELDS = ['document', 'video', 'audio', 'animation', 'video_note'];
+const OTHER_CONTENT_FIELDS = ['location', 'venue', 'contact', 'poll', 'dice', 'game', 'story', 'paid_media'];
 
 @Injectable()
 export class ReceiveTelegramUpdate {
@@ -66,18 +64,14 @@ export class ReceiveTelegramUpdate {
     });
     try {
       const receivedAt = new Date();
-      const saved = await this.dialogs.saveMessage({
-        id: randomUUID(),
-        dialogId: dialog.id,
-        businessId: bot.businessId,
+      const saved = await this.dialogs.saveMessage(newDialogMessage(dialog, {
         updateId: update.updateId,
         direction: 'in',
         text: message.text,
         media: message.media,
         status: 'received',
-        failure: null,
         createdAt: receivedAt,
-      });
+      }));
       if (saved) await this.dialogs.recordActivity(dialog.id, receivedAt, true);
       if (!message.media && isStartCommand(message.text, bot.username)) {
         await this.greet(bot, dialog, update.updateId);
@@ -88,41 +82,27 @@ export class ReceiveTelegramUpdate {
     await this.bots.markUpdateProcessed(bot.id, update.updateId);
   }
 
+  /** Telegram повторит webhook после 502. Блокировку бота повтор не исправит, поэтому она сохраняется статусом. */
   private async greet(bot: StoredBot, dialog: StoredDialog, updateId: string): Promise<void> {
     if (await this.dialogs.hasOutbound(dialog.id, updateId)) return;
-    const blocked = await this.sendGreeting(bot.tokenCiphertext, dialog.chatId, bot.greeting);
-    const sentAt = new Date();
-    await this.dialogs.saveMessage({
-      id: randomUUID(),
-      dialogId: dialog.id,
-      businessId: bot.businessId,
-      updateId,
-      direction: 'out',
-      text: bot.greeting,
-      media: null,
-      status: blocked ? 'failed' : 'delivered',
-      failure: blocked ? 'blocked' : null,
-      createdAt: sentAt,
-    });
-    await this.dialogs.recordActivity(dialog.id, sentAt, false);
-  }
-
-  /** true, если клиент уже успел заблокировать бота: повтор webhook этого не исправит. */
-  private async sendGreeting(ciphertext: string | null, chatId: string, greeting: string): Promise<boolean> {
-    const token = this.secrets.openOrNull(ciphertext);
+    const token = this.secrets.openOrNull(bot.tokenCiphertext);
     if (!token) {
       throw new ApiException(500, 'internal_error', 'Внутренняя ошибка');
     }
-    try {
-      await this.telegram.sendMessage(token, chatId, greeting);
-      return false;
-    } catch (error) {
-      if (error instanceof TelegramChatForbidden) return true;
-      if (error instanceof TelegramCallFailed || error instanceof TelegramUnauthorized) {
-        throw new ApiException(502, 'telegram_unavailable', 'Не удалось отправить приветствие');
-      }
-      throw error;
+    const failure = await deliverText(this.telegram, token, dialog.chatId, bot.greeting);
+    if (failure === 'unavailable') {
+      throw new ApiException(502, 'telegram_unavailable', 'Не удалось отправить приветствие');
     }
+    const sentAt = new Date();
+    await this.dialogs.saveMessage(newDialogMessage(dialog, {
+      updateId,
+      direction: 'out',
+      text: bot.greeting,
+      status: failure ? 'failed' : 'delivered',
+      failure,
+      createdAt: sentAt,
+    }));
+    await this.dialogs.recordActivity(dialog.id, sentAt, false);
   }
 }
 
@@ -136,6 +116,8 @@ function readUpdate(body: unknown): IncomingUpdate | null {
   if (!chat || (typeof chat.id !== 'number' && typeof chat.id !== 'string')) {
     return { updateId, message: null };
   }
+  const content = readContent(body.message);
+  if (!content) return { updateId, message: null };
   const from = isRecord(body.message.from) ? body.message.from : null;
   const first = typeof from?.first_name === 'string' ? from.first_name : '';
   const last = typeof from?.last_name === 'string' ? from.last_name : '';
@@ -144,24 +126,27 @@ function readUpdate(body: unknown): IncomingUpdate | null {
     message: {
       chatId: String(chat.id),
       chatType: typeof chat.type === 'string' ? chat.type : '',
-      ...readContent(body.message),
+      ...content,
       clientName: [first, last].filter(Boolean).join(' '),
       clientUsername: typeof from?.username === 'string' ? from.username : '',
     },
   };
 }
 
-/** Медиа не скачиваем: остаётся вид вложения и подпись. */
-function readContent(message: Record<string, unknown>): { text: string; media: MessageMedia | null } {
+/** Медиа не скачиваем: остаются вид вложения и подпись. Служебные сообщения (null) в чат не попадают. */
+function readContent(message: Record<string, unknown>): MessageContent | null {
   if (typeof message.text === 'string') return { text: message.text, media: null };
+  const media = mediaKind(message);
   const caption = typeof message.caption === 'string' ? message.caption : '';
-  return { text: caption, media: mediaKind(message) };
+  if (!media && !caption) return null;
+  return { text: caption, media: media ?? 'other' };
 }
 
-function mediaKind(message: Record<string, unknown>): MessageMedia {
+function mediaKind(message: Record<string, unknown>): MessageMedia | null {
   if (message.photo !== undefined) return 'photo';
   if (message.voice !== undefined) return 'voice';
   if (message.sticker !== undefined) return 'sticker';
   if (FILE_FIELDS.some((field) => message[field] !== undefined)) return 'file';
-  return 'other';
+  if (OTHER_CONTENT_FIELDS.some((field) => message[field] !== undefined)) return 'other';
+  return null;
 }

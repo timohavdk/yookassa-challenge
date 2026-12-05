@@ -1,8 +1,42 @@
 import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { TELEGRAM_CLIENT, TelegramClient } from '../src/bot/application/telegram-client';
+import { configureApp } from '../src/configure-app';
 
 export const PASSWORD = 'secret12';
+
+export async function createTelegramApp(telegram: TelegramClient): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(TELEGRAM_CLIENT)
+    .useValue(telegram)
+    .compile();
+  const app = moduleRef.createNestApplication({ logger: false });
+  configureApp(app);
+  await app.init();
+  return app;
+}
+
+export async function resetDatabase(app: INestApplication): Promise<void> {
+  await app.get(DataSource).query(`
+    TRUNCATE TABLE
+      dialog_messages,
+      telegram_updates,
+      dialogs,
+      telegram_bots,
+      context_chunks,
+      catalog_items,
+      issued_invoice_lines,
+      context_versions,
+      email_tokens,
+      sessions,
+      businesses,
+      users
+    RESTART IDENTITY CASCADE
+  `);
+}
 
 function tokenFrom(text: string) {
   const path = '/auth/verify?token=';

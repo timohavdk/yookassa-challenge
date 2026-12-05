@@ -97,7 +97,7 @@ defineProps<{
   line-height: 20px;
   color: #fff;
   text-align: center;
-  background: #0070f0;
+  background: var(--app-primary);
   border-radius: 999px;
 }
 </style>

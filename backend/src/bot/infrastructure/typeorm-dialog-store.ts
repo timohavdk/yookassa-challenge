@@ -21,17 +21,22 @@ export class TypeOrmDialogStore implements DialogRepository {
     @InjectRepository(DialogMessageOrm) private readonly messages: Repository<DialogMessageOrm>,
   ) {}
 
+  /** Меняет только имя и username: счётчик и время пишут атомарные UPDATE. */
   async upsertDialog(input: UpsertDialogInput): Promise<StoredDialog> {
-    const existing = await this.dialogs.findOne({ where: { botId: input.botId, chatId: input.chatId } });
-    if (existing) {
-      existing.clientName = input.clientName;
-      existing.clientUsername = input.clientUsername;
-      await this.dialogs.save(existing);
-      return existing;
+    const where = { botId: input.botId, chatId: input.chatId };
+    const existing = await this.dialogs.findOne({ where });
+    if (!existing) {
+      const created: StoredDialog = { id: randomUUID(), ...input, lastMessageAt: null, unreadCount: 0 };
+      try {
+        await this.dialogs.insert(created);
+        return created;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
     }
-    const created: StoredDialog = { id: randomUUID(), ...input, lastMessageAt: null, unreadCount: 0 };
-    await this.dialogs.save(created);
-    return created;
+    const names = { clientName: input.clientName, clientUsername: input.clientUsername };
+    await this.dialogs.update(where, names);
+    return { ...(existing ?? await this.dialogs.findOneOrFail({ where })), ...names };
   }
 
   findDialog(businessId: string, dialogId: string): Promise<StoredDialog | null> {

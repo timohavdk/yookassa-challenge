@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { apiFetch, parseResponse } from './client'
 
 export const BOTFATHER_URL = 'https://t.me/BotFather'
+export const BOT_QUERY_KEY = ['telegram-bot'] as const
 
 export const verifyBotRequestSchema = z.object({
   token: z.string().trim().min(1, 'Вставьте токен бота'),

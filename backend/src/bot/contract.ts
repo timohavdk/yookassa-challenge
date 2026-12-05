@@ -97,6 +97,7 @@ export function isStartCommand(text: string, username?: string): boolean {
 
 export const TELEGRAM_TEXT_LIMIT = 4096;
 export const DIALOG_CHANGED_EVENT = 'dialog-changed';
+export const DIALOG_EVENTS_PATH = '/dialogs/events';
 
 export const DIALOG_NOT_FOUND_MESSAGE = 'Диалог не найден';
 export const MESSAGE_EMPTY_MESSAGE = 'Напишите сообщение';
@@ -126,7 +127,6 @@ export const DELIVERY_FAILURE_MESSAGES: Record<DeliveryFailure, string> = {
   unavailable: 'Telegram не принял сообщение, оно не доставлено',
 };
 
-/** Статусы счёта из раздела «Термины». Счета выставляются в use-case 6. */
 export const INVOICE_STATUSES = [
   'draft',
   'pending',

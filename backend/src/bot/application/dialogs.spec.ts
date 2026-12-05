@@ -1,5 +1,5 @@
-import { FakeTelegram, MemoryBots, MemoryDialogs } from '../../../test/memory-bot-store';
-import { ApiException } from '../../common/api.exception';
+import { FakeTelegram, MemoryBots, MemoryDialogs } from '../../../test/bot-fakes';
+import { expectCode } from '../../../test/expect-api-error';
 import {
   DELIVERY_FAILURE_MESSAGES,
   DIALOG_CHANGED_EVENT,
@@ -32,19 +32,6 @@ const INVOICE: DialogInvoiceView = {
   status: 'pending',
   createdAt: '2026-12-05T10:00:00.000Z',
 };
-
-async function expectCode(run: Promise<unknown>, status: number, code: string) {
-  try {
-    await run;
-    throw new Error(`expected ${code}`);
-  } catch (error) {
-    if (error instanceof Error && error.message === `expected ${code}`) throw error;
-    expect(error).toBeInstanceOf(ApiException);
-    const api = error as ApiException;
-    expect(api.getStatus()).toBe(status);
-    expect(api.getResponse()).toMatchObject({ code });
-  }
-}
 
 describe('работа с клиентами из чат-бота', () => {
   const box = new SecretBox(Buffer.alloc(32, 7));
@@ -220,6 +207,23 @@ describe('работа с клиентами из чат-бота', () => {
     expect(view.messages.map((message) => message.text)).toEqual(['Торт на 2 кг']);
   });
 
+  it('ignores Telegram service messages in a private chat', async () => {
+    await clientWrites({ pinned_message: { message_id: 1, text: 'Хочу торт' } });
+    await clientWrites({ write_access_allowed: { from_request: true } });
+    expect(dialogs.dialogs).toHaveLength(0);
+    expect(bots.updates).toHaveLength(2);
+  });
+
+  it('keeps the greeting as undelivered when the client blocked the bot right after /start', async () => {
+    telegram.blockedChats.add('77');
+    await clientWrites({ text: '/start' });
+    expect(dialogs.messages.map((message) => [message.direction, message.status, message.failure])).toEqual([
+      ['in', 'received', null],
+      ['out', 'failed', 'blocked'],
+    ]);
+    expect(bots.updates).toHaveLength(1);
+  });
+
   it('notifies only the owner business about a new client message', async () => {
     const other: DialogChangedEvent[] = [];
     events.subscribe('biz-2', (event) => other.push(event));
@@ -262,6 +266,18 @@ describe('работа с клиентами из чат-бота', () => {
     seen = [];
     await readDialog.execute('biz-1', id);
     expect(seen).toEqual([]);
+  });
+
+  it('reports a message that arrived while the dialog was being marked read', async () => {
+    await clientWrites({ text: 'Хочу торт' });
+    const id = dialogOf('77').id;
+    const markRead = dialogs.markRead.bind(dialogs);
+    dialogs.markRead = async (dialogId) => {
+      await markRead(dialogId);
+      await clientWrites({ text: 'И ещё эклеры' });
+    };
+    const read = await readDialog.execute('biz-1', id);
+    expect(read).toMatchObject({ unreadCount: 1, lastMessage: { text: 'И ещё эклеры' } });
   });
 
   it('hides a dialog of another business', async () => {
@@ -332,9 +348,18 @@ describe('работа с клиентами из чат-бота', () => {
 
   it('marks a reply undelivered when Telegram does not accept it', async () => {
     await clientWrites({ text: 'Хочу торт' });
+    const id = dialogOf('77').id;
     telegram.failSend = true;
-    const result = await sendReply.execute('biz-1', dialogOf('77').id, { text: 'Сейчас уточню' });
+    const result = await sendReply.execute('biz-1', id, { text: 'Сейчас уточню' });
     expect(result.messages.map((message) => [message.status, message.failure])).toEqual([['failed', 'unavailable']]);
+
+    telegram.failSend = false;
+    telegram.crashSend = true;
+    seen = [];
+    const crashed = await sendReply.execute('biz-1', id, { text: 'Повторю' });
+    expect(crashed.messages.map((message) => message.status)).toEqual(['failed']);
+    expect(dialogs.messages.some((message) => message.status === 'sending')).toBe(false);
+    expect(seen).toEqual([{ dialogId: id }]);
   });
 
   it('rejects an empty reply and a reply while the bot is not connected', async () => {

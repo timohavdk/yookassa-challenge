@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { DeliveryFailure, MessageDirection, MessageMedia, MessageStatus } from '../contract';
 
 export interface StoredDialog {
@@ -23,6 +24,23 @@ export interface StoredDialogMessage {
   status: MessageStatus;
   failure: DeliveryFailure | null;
   createdAt: Date;
+}
+
+export type NewMessageFields = Pick<StoredDialogMessage, 'updateId' | 'direction' | 'text' | 'status' | 'createdAt'>
+  & Partial<Pick<StoredDialogMessage, 'media' | 'failure'>>;
+
+export function newDialogMessage(
+  dialog: Pick<StoredDialog, 'id' | 'businessId'>,
+  fields: NewMessageFields,
+): StoredDialogMessage {
+  return {
+    id: randomUUID(),
+    dialogId: dialog.id,
+    businessId: dialog.businessId,
+    media: null,
+    failure: null,
+    ...fields,
+  };
 }
 
 export interface UpsertDialogInput {

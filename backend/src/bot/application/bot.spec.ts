@@ -1,4 +1,5 @@
-import { FakeTelegram, MemoryBots, MemoryDialogs } from '../../../test/memory-bot-store';
+import { FakeTelegram, MemoryBots, MemoryDialogs } from '../../../test/bot-fakes';
+import { expectCode } from '../../../test/expect-api-error';
 import { ApiException } from '../../common/api.exception';
 import { SecretBox } from '../domain/secret-box';
 import { hashWebhookSecret } from '../domain/webhook-secret';
@@ -29,19 +30,6 @@ function update(text: string, chatType = 'private', updateId = 17) {
       from: { id: 77, first_name: 'Анна', username: 'anna' },
     },
   };
-}
-
-async function expectCode(run: Promise<unknown>, status: number, code: string) {
-  try {
-    await run;
-    throw new Error(`expected ${code}`);
-  } catch (error) {
-    if (error instanceof Error && error.message === `expected ${code}`) throw error;
-    expect(error).toBeInstanceOf(ApiException);
-    const api = error as ApiException;
-    expect(api.getStatus()).toBe(status);
-    expect(api.getResponse()).toMatchObject({ code });
-  }
 }
 
 describe('подключение чат-бота', () => {

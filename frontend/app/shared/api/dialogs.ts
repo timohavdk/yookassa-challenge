@@ -7,6 +7,9 @@ export const TELEGRAM_TEXT_LIMIT = 4096
 export const DIALOG_CHANGED_EVENT = 'dialog-changed'
 export const DIALOG_EVENTS_PATH = '/dialogs/events'
 
+export const DIALOG_NOT_FOUND_MESSAGE = 'Диалог не найден'
+export const MESSAGE_EMPTY_MESSAGE = 'Напишите сообщение'
+
 export const messageMediaSchema = z.enum([
   'photo',
   'voice',
@@ -20,6 +23,7 @@ export const messageStatusSchema = z.enum([
   'delivered',
   'failed',
 ])
+export const messageDirectionSchema = z.enum(['in', 'out'])
 export const deliveryFailureSchema = z.enum(['blocked', 'unavailable'])
 export const invoiceStatusSchema = z.enum([
   'draft',
@@ -33,6 +37,7 @@ export const invoiceStatusSchema = z.enum([
 
 export type MessageMedia = z.infer<typeof messageMediaSchema>
 export type MessageStatus = z.infer<typeof messageStatusSchema>
+export type MessageDirection = z.infer<typeof messageDirectionSchema>
 export type DeliveryFailure = z.infer<typeof deliveryFailureSchema>
 export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>
 
@@ -49,19 +54,9 @@ export const DELIVERY_FAILURE_MESSAGES: Record<DeliveryFailure, string> = {
   unavailable: 'Telegram не принял сообщение, оно не доставлено',
 }
 
-export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
-  draft: 'Черновик',
-  pending: 'Ожидает оплаты',
-  paid: 'Оплачен',
-  canceled: 'Отменён',
-  replaced: 'Заменён',
-  partially_refunded: 'Частично возвращён',
-  refunded: 'Возвращён',
-}
-
 export const dialogMessageViewSchema = z.object({
   id: z.string(),
-  direction: z.enum(['in', 'out']),
+  direction: messageDirectionSchema,
   text: z.string(),
   media: messageMediaSchema.nullable(),
   status: messageStatusSchema,
@@ -97,7 +92,7 @@ export const dialogViewSchema = z.object({
 })
 
 export const sendMessageRequestSchema = z.object({
-  text: z.string().trim().min(1, 'Напишите сообщение'),
+  text: z.string().trim().min(1, MESSAGE_EMPTY_MESSAGE),
 })
 
 export const sendMessageResponseSchema = z.object({

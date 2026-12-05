@@ -148,6 +148,7 @@ export class FakeTelegram implements TelegramClient {
   failSet = false;
   failDelete = false;
   failSend = false;
+  crashSend = false;
 
   reset() {
     this.calls = [];
@@ -158,6 +159,7 @@ export class FakeTelegram implements TelegramClient {
     this.failSet = false;
     this.failDelete = false;
     this.failSend = false;
+    this.crashSend = false;
   }
 
   allow(token: string, identity: TelegramIdentity) {
@@ -185,6 +187,7 @@ export class FakeTelegram implements TelegramClient {
     this.calls.push('sendMessage');
     if (this.blockedChats.has(chatId)) throw new TelegramChatForbidden();
     if (this.failSend) throw new TelegramCallFailed('sendMessage');
+    if (this.crashSend) throw new Error('socket hang up');
     this.sent.push({ token, chatId, text });
   }
 }

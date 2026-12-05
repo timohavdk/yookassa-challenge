@@ -2,13 +2,19 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useDocumentVisibility } from '@vueuse/core'
 import { ApiError } from '~/shared/api/client'
-import { DELIVERY_FAILURE_MESSAGES, fetchDialog, INVOICE_STATUS_LABELS, markDialogRead } from '~/shared/api/dialogs'
+import {
+  DELIVERY_FAILURE_MESSAGES,
+  DIALOG_NOT_FOUND_MESSAGE,
+  fetchDialog,
+  markDialogRead,
+} from '~/shared/api/dialogs'
 import { dialogKey, storeSummary } from '../model/dialog-cache'
 import {
   clientTitle,
   deliveryLabel,
   formatAmount,
   formatMessageTime,
+  INVOICE_STATUS_LABELS,
   invoiceTone,
   mediaPlaceholder,
 } from '../model/format'
@@ -31,11 +37,8 @@ const { data, isPending, error } = useQuery({
 
 const notFound = computed(() => error.value instanceof ApiError && error.value.status === 404)
 
-watch([
-  () => data.value?.dialog.unreadCount,
-  visibility,
-], async ([unread, state]) => {
-  if (!unread || state !== 'visible' || reading)
+async function markRead() {
+  if (reading || visibility.value !== 'visible' || !data.value?.dialog.unreadCount)
     return
   reading = true
   try {
@@ -43,11 +46,18 @@ watch([
   }
   catch {
     // Счётчик останется и сбросится при следующем открытии диалога.
+    return
   }
   finally {
     reading = false
   }
-}, { immediate: true })
+  await markRead()
+}
+
+watch([
+  () => data.value?.dialog.unreadCount,
+  visibility,
+], markRead, { immediate: true })
 
 watch(() => data.value?.messages.length, async () => {
   await nextTick()
@@ -62,7 +72,7 @@ watch(() => data.value?.messages.length, async () => {
       Загрузка…
     </p>
     <p v-else-if="notFound" :class="[$style.state, $style.error]" role="alert">
-      Диалог не найден
+      {{ DIALOG_NOT_FOUND_MESSAGE }}
     </p>
     <p v-else-if="!data" :class="[$style.state, $style.error]" role="alert">
       Не удалось загрузить диалог
@@ -164,7 +174,7 @@ watch(() => data.value?.messages.length, async () => {
 
 .invoices {
   padding: 10px 16px;
-  background: #f7fafc;
+  background: var(--app-bg-muted);
   border-bottom: 1px solid rgb(10 37 64 / 10%);
 }
 
@@ -191,7 +201,7 @@ watch(() => data.value?.messages.length, async () => {
 }
 
 .ok {
-  color: #009973;
+  color: var(--app-success);
 }
 
 .wait {
@@ -225,13 +235,13 @@ watch(() => data.value?.messages.length, async () => {
 
 .in {
   align-self: flex-start;
-  background: #f7fafc;
+  background: var(--app-bg-muted);
   border: 1px solid rgb(10 37 64 / 10%);
 }
 
 .out {
   align-self: flex-end;
-  background: #e9f2fc;
+  background: #eff6ff;
 }
 
 .media {

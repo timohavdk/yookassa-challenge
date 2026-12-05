@@ -2,7 +2,8 @@
 import type { DialogMessageView, DialogView } from '~/shared/api/dialogs'
 import { useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '~/shared/api/client'
-import { sendDialogMessage, sendMessageRequestSchema } from '~/shared/api/dialogs'
+import { MESSAGE_EMPTY_MESSAGE, sendDialogMessage, sendMessageRequestSchema } from '~/shared/api/dialogs'
+import { rememberReturnTo } from '~/shared/lib/navigation'
 import { dialogKey, storeSummary } from '../model/dialog-cache'
 import { useChatDraft } from '../model/draft'
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
+const route = useRoute()
 const queryClient = useQueryClient()
 const draft = useChatDraft(props.dialogId)
 const pending = ref(false)
@@ -34,7 +36,7 @@ async function submit() {
     return
   const parsed = sendMessageRequestSchema.safeParse({ text: draft.value })
   if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message ?? 'Напишите сообщение'
+    error.value = parsed.error.issues[0]?.message ?? MESSAGE_EMPTY_MESSAGE
     return
   }
   const typed = draft.value
@@ -62,6 +64,11 @@ async function submit() {
   catch (failure) {
     patchMessages(messages => messages.filter(message => message.id !== local.id))
     draft.value = typed
+    if (failure instanceof ApiError && failure.status === 401) {
+      rememberReturnTo(route.fullPath)
+      await navigateTo('/auth/login')
+      return
+    }
     error.value = failure instanceof ApiError
       ? failure.message
       : 'Не удалось отправить сообщение'

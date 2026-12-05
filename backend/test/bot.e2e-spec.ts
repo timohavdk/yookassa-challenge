@@ -1,19 +1,15 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
-import { DataSource, Repository } from 'typeorm';
-import { AppModule } from '../src/app.module';
-import { TELEGRAM_CLIENT } from '../src/bot/application/telegram-client';
+import { Repository } from 'typeorm';
 import { maskBotToken } from '../src/bot/contract';
 import { SecretBox } from '../src/bot/domain/secret-box';
 import { hashWebhookSecret } from '../src/bot/domain/webhook-secret';
 import { DialogMessageOrm } from '../src/bot/infrastructure/persistence/dialog-message.orm-entity';
 import { DialogOrm } from '../src/bot/infrastructure/persistence/dialog.orm-entity';
 import { TelegramBotOrm } from '../src/bot/infrastructure/persistence/telegram-bot.orm-entity';
-import { configureApp } from '../src/configure-app';
-import { e2eSessions } from './e2e-session';
-import { FakeTelegram } from './memory-bot-store';
+import { FakeTelegram } from './bot-fakes';
+import { createTelegramApp, e2eSessions, resetDatabase } from './e2e-app';
 
 const TOKEN = '123456789:AAHci8qFakeTokenValue1234567890';
 const OTHER = '987654321:BBHci8qOtherTokenValue1234567890';
@@ -32,13 +28,7 @@ describe('telegram bot', () => {
   let sessions: ReturnType<typeof e2eSessions>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(TELEGRAM_CLIENT)
-      .useValue(telegram)
-      .compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    configureApp(app);
-    await app.init();
+    app = await createTelegramApp(telegram);
     server = app.getHttpServer();
     bots = app.get(getRepositoryToken(TelegramBotOrm));
     dialogs = app.get(getRepositoryToken(DialogOrm));
@@ -54,22 +44,7 @@ describe('telegram bot', () => {
     telegram.reset();
     telegram.allow(TOKEN, { id: '9001', name: 'Север', username: 'sever_bot' });
     telegram.allow(OTHER, { id: '9002', name: 'Другой', username: 'other_bot' });
-    await app.get(DataSource).query(`
-      TRUNCATE TABLE
-        dialog_messages,
-        telegram_updates,
-        dialogs,
-        telegram_bots,
-        context_chunks,
-        catalog_items,
-        issued_invoice_lines,
-        context_versions,
-        email_tokens,
-        sessions,
-        businesses,
-        users
-      RESTART IDENTITY CASCADE
-    `);
+    await resetDatabase(app);
   });
 
   it('requires a session and rejects an invalid token with a link to the instruction', async () => {

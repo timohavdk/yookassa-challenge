@@ -131,6 +131,25 @@ test('черновик ответа переживает перезагрузк�
   await expect(openDialog(page).getByLabel('Сообщение клиенту')).toHaveValue('')
 })
 
+test('сессия истекла при ответе — после входа тот же диалог и черновик', async ({ page }) => {
+  const mock = withClients(connectedMock())
+  mock.loginStatus = 200
+  await installApi(page, mock)
+  await page.goto('/chats?dialog=d-anna')
+
+  await openDialog(page).getByLabel('Сообщение клиенту').fill('Торт готов, можно забирать')
+  mock.authorized = false
+  await openDialog(page).getByRole('button', { name: 'Отправить' }).click()
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+  expect(mock.sentMessages).toEqual([])
+
+  await page.getByLabel('Email').fill('owner@shop.ru')
+  await page.getByLabel('Пароль').fill('abcd1234')
+  await page.getByRole('button', { name: 'Войти' }).click()
+  await expect(page).toHaveURL(/\/chats\?dialog=d-anna$/)
+  await expect(openDialog(page).getByLabel('Сообщение клиенту')).toHaveValue('Торт готов, можно забирать')
+})
+
 test('клиент заблокировал бота — видно, что доставка невозможна', async ({ page }) => {
   const mock = withClients(connectedMock())
   mock.replyFailure = 'blocked'

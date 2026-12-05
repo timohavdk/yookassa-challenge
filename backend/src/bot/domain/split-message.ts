@@ -1,9 +1,6 @@
 import { TELEGRAM_TEXT_LIMIT } from '../contract';
 
-/**
- * Делит текст на части не длиннее лимита Telegram.
- * Режет по переводу строки, затем по пробелу, если они не дальше середины части.
- */
+/** Telegram считает длину в UTF-16, поэтому суррогатную пару эмодзи разрезать нельзя. */
 export function splitMessage(text: string, limit = TELEGRAM_TEXT_LIMIT): string[] {
   const parts: string[] = [];
   let rest = text;

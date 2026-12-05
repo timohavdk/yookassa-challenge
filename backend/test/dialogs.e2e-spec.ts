@@ -1,18 +1,14 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { get as httpGet, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
 import request from 'supertest';
-import { DataSource, Repository } from 'typeorm';
-import { AppModule } from '../src/app.module';
-import { TELEGRAM_CLIENT } from '../src/bot/application/telegram-client';
-import { DIALOG_CHANGED_EVENT, TELEGRAM_TEXT_LIMIT } from '../src/bot/contract';
+import { Repository } from 'typeorm';
+import { DIALOG_CHANGED_EVENT, DIALOG_EVENTS_PATH, TELEGRAM_TEXT_LIMIT } from '../src/bot/contract';
 import { TelegramBotOrm } from '../src/bot/infrastructure/persistence/telegram-bot.orm-entity';
-import { configureApp } from '../src/configure-app';
-import { e2eSessions } from './e2e-session';
-import { FakeTelegram } from './memory-bot-store';
+import { FakeTelegram } from './bot-fakes';
+import { createTelegramApp, e2eSessions, resetDatabase } from './e2e-app';
 
 const TOKEN = '123456789:AAHci8qFakeTokenValue1234567890';
 const ANNA = { id: 77, first_name: 'Анна', username: 'anna' };
@@ -42,13 +38,7 @@ describe('client dialogs', () => {
   let sessions: ReturnType<typeof e2eSessions>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(TELEGRAM_CLIENT)
-      .useValue(telegram)
-      .compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    configureApp(app);
-    await app.init();
+    app = await createTelegramApp(telegram);
     server = app.getHttpServer();
     bots = app.get(getRepositoryToken(TelegramBotOrm));
     sessions = e2eSessions(app, 'dialogs');
@@ -61,22 +51,7 @@ describe('client dialogs', () => {
   beforeEach(async () => {
     telegram.reset();
     telegram.allow(TOKEN, { id: '9001', name: 'Север', username: 'sever_bot' });
-    await app.get(DataSource).query(`
-      TRUNCATE TABLE
-        dialog_messages,
-        telegram_updates,
-        dialogs,
-        telegram_bots,
-        context_chunks,
-        catalog_items,
-        issued_invoice_lines,
-        context_versions,
-        email_tokens,
-        sessions,
-        businesses,
-        users
-      RESTART IDENTITY CASCADE
-    `);
+    await resetDatabase(app);
   });
 
   async function connectBot(cookie: string, businessId: string): Promise<Deliver> {
@@ -105,7 +80,7 @@ describe('client dialogs', () => {
     const id = randomUUID();
     expect((await request(server).get('/dialogs')).status).toBe(401);
     expect((await request(server).get(`/dialogs/${id}`)).status).toBe(401);
-    expect((await request(server).get('/dialogs/events')).status).toBe(401);
+    expect((await request(server).get(DIALOG_EVENTS_PATH)).status).toBe(401);
     expect((await request(server).post(`/dialogs/${id}/read`)).status).toBe(401);
     expect((await request(server).post(`/dialogs/${id}/messages`).send({ text: 'Привет' })).status).toBe(401);
   });
@@ -229,7 +204,7 @@ describe('client dialogs', () => {
     const { port } = server.address() as AddressInfo;
 
     const stream = await new Promise<IncomingMessage>((resolve, reject) => {
-      httpGet({ host: '127.0.0.1', port, path: '/dialogs/events', headers: { Cookie: `session=${cookie}` } }, resolve)
+      httpGet({ host: '127.0.0.1', port, path: DIALOG_EVENTS_PATH, headers: { Cookie: `session=${cookie}` } }, resolve)
         .on('error', reject);
     });
     try {

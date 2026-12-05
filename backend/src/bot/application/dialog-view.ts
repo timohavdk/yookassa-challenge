@@ -1,8 +1,5 @@
-import { ApiException } from '../../common/api.exception';
-import { DIALOG_NOT_FOUND_MESSAGE, DialogMessageView, DialogSummary } from '../contract';
-import { DialogRepository, StoredDialog, StoredDialogMessage } from './dialog-repository';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { DialogMessageView, DialogSummary } from '../contract';
+import { StoredDialog, StoredDialogMessage } from './dialog-repository';
 
 export function presentMessage(message: StoredDialogMessage): DialogMessageView {
   return {
@@ -25,15 +22,4 @@ export function presentDialog(dialog: StoredDialog, lastMessage: StoredDialogMes
     lastMessageAt: dialog.lastMessageAt?.toISOString() ?? null,
     unreadCount: dialog.unreadCount,
   };
-}
-
-/** Чужой и несуществующий диалог неотличимы: оба 404. */
-export async function requireDialog(
-  dialogs: DialogRepository,
-  businessId: string,
-  dialogId: string,
-): Promise<StoredDialog> {
-  const dialog = UUID_PATTERN.test(dialogId) ? await dialogs.findDialog(businessId, dialogId) : null;
-  if (!dialog) throw new ApiException(404, 'dialog_not_found', DIALOG_NOT_FOUND_MESSAGE);
-  return dialog;
 }

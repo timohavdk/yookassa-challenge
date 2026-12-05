@@ -2,12 +2,12 @@ import type { QueryClient } from '@tanstack/vue-query'
 import type { DialogListResponse, DialogSummary, DialogView } from '~/shared/api/dialogs'
 
 export const DIALOGS_KEY = ['dialogs'] as const
+export const OPEN_DIALOGS_KEY = ['dialog'] as const
 
 export function dialogKey(id: string) {
-  return ['dialog', id] as const
+  return [...OPEN_DIALOGS_KEY, id] as const
 }
 
-/** Кладёт свежую сводку в список и поднимает диалог по времени последнего сообщения. */
 export function storeSummary(queryClient: QueryClient, summary: DialogSummary) {
   queryClient.setQueryData<DialogListResponse>(DIALOGS_KEY, (current) => {
     if (!current)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { fetchBot } from '~/shared/api/bot'
+import { BOT_QUERY_KEY, fetchBot } from '~/shared/api/bot'
 import { fetchDialogs } from '~/shared/api/dialogs'
 import { DIALOGS_KEY } from '../model/dialog-cache'
 import { useDialogEvents } from '../model/useDialogEvents'
@@ -12,10 +12,7 @@ const openId = computed(() => typeof route.query.dialog === 'string' && route.qu
   ? route.query.dialog
   : null)
 
-const bot = useQuery({
-  queryKey: ['telegram-bot'],
-  queryFn: fetchBot,
-})
+const bot = useQuery({ queryKey: BOT_QUERY_KEY, queryFn: fetchBot })
 const dialogs = useQuery({ queryKey: DIALOGS_KEY, queryFn: fetchDialogs })
 useDialogEvents()
 
@@ -131,7 +128,7 @@ const botLinkText = computed(() => bot.data.value?.username
   margin: 0 0 8px;
   font-size: 14px;
   color: var(--app-text);
-  background: #fff4e5;
+  background: var(--app-bg);
   border: 1px solid #ff9500;
   border-radius: 8px;
 }
