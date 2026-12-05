@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/vue-query'
-import type { DialogListResponse, DialogSummary, DialogView } from '~/shared/api/dialogs'
+import type { DialogInvoiceView, DialogListResponse, DialogSummary, DialogView } from '~/shared/api/dialogs'
 
 export const DIALOGS_KEY = ['dialogs'] as const
 export const OPEN_DIALOGS_KEY = ['dialog'] as const
@@ -17,4 +17,15 @@ export function storeSummary(queryClient: QueryClient, summary: DialogSummary) {
     return { dialogs }
   })
   queryClient.setQueryData<DialogView>(dialogKey(summary.id), current => current && { ...current, dialog: summary })
+}
+
+export function storeInvoices(queryClient: QueryClient, invoices: DialogInvoiceView[]) {
+  const dialogIds = new Set(invoices.map(invoice => invoice.dialogId).filter(Boolean))
+  for (const dialogId of dialogIds) {
+    const next = invoices.filter(invoice => invoice.dialogId === dialogId)
+    queryClient.setQueryData<DialogView>(dialogKey(dialogId), current => current && {
+      ...current,
+      invoices: next,
+    })
+  }
 }

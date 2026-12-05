@@ -47,8 +47,20 @@ export class HttpTelegramClient implements TelegramClient {
     await this.call(token, 'deleteWebhook', { drop_pending_updates: false });
   }
 
-  async sendMessage(token: string, chatId: string, text: string): Promise<void> {
-    await this.call(token, 'sendMessage', { chat_id: chatId, text });
+  async sendMessage(
+    token: string,
+    chatId: string,
+    text: string,
+    button?: { text: string; url: string },
+  ): Promise<void> {
+    const replyMarkup = button
+      ? { inline_keyboard: [[{ text: button.text, url: button.url }]] }
+      : undefined;
+    await this.call(token, 'sendMessage', {
+      chat_id: chatId,
+      text,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    });
   }
 
   private async call(token: string, method: string, body: Record<string, unknown>): Promise<TelegramPayload> {

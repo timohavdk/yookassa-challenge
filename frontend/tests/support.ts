@@ -31,6 +31,22 @@ export interface InvoiceMock {
   amount: string
   status: 'draft' | 'pending' | 'paid' | 'canceled' | 'replaced' | 'partially_refunded' | 'refunded'
   createdAt: string
+  checkedAt?: string | null
+  expiresAt?: string | null
+  confirmationUrl?: string | null
+  deliveryFailure?: 'blocked' | 'unavailable' | null
+  doublePaid?: boolean
+  stale?: boolean
+  replacesInvoiceId?: string | null
+}
+
+export interface CatalogMatchMock {
+  id: string
+  name: string
+  description: string
+  type: 'product' | 'service'
+  price: string
+  vatRate: 'none' | '0' | '5' | '7' | '10' | '20' | '22'
 }
 
 export interface DialogMock {
@@ -78,6 +94,23 @@ export interface ApiMock {
   dialogEvents: { dialogId: string }[]
   dialogEventsGate: Promise<void>
   dialogEventsCalls: number
+  agentConnected: boolean
+  agentMatches: CatalogMatchMock[]
+  agentManual: boolean
+  agentStale: boolean
+  agentChoice: boolean
+  agentPaymentError: string | null
+  agentDeliveryFailure: 'blocked' | 'unavailable' | null
+  agentDiscountHint: string | null
+  agentNotices: string[]
+  agentQuestion: string | null
+  payOnRefresh: boolean
+  agentConfirmCalls: number
+  agentContextIds: string[]
+  agentTexts: string[]
+  agentDraft: Record<string, unknown> | null
+  agentMessages: { id: string, role: 'entrepreneur' | 'agent', text: string, createdAt: string }[]
+  agentRefund: Record<string, unknown> | null
 }
 
 export function createApiMock(): ApiMock {
@@ -120,6 +153,30 @@ export function createApiMock(): ApiMock {
     dialogEvents: [],
     dialogEventsGate: Promise.resolve(),
     dialogEventsCalls: 0,
+    agentConnected: false,
+    agentMatches: [{
+      id: 'item-honey',
+      name: 'Медовик',
+      description: 'Торт на меду',
+      type: 'product',
+      price: '2500.00',
+      vatRate: '20',
+    }],
+    agentManual: false,
+    agentStale: false,
+    agentChoice: false,
+    agentPaymentError: null,
+    agentDeliveryFailure: null,
+    agentDiscountHint: 'По условиям бизнеса возможна скидка: скидка 10%. Размер скидки укажите в черновике.',
+    agentNotices: [],
+    agentQuestion: null,
+    payOnRefresh: false,
+    agentConfirmCalls: 0,
+    agentContextIds: [],
+    agentTexts: [],
+    agentDraft: null,
+    agentMessages: [],
+    agentRefund: null,
   }
 }
 
@@ -220,7 +277,7 @@ export async function installApi(page: Page, mock: ApiMock) {
         headers: {
           'access-control-allow-origin': origin,
           'access-control-allow-credentials': 'true',
-          'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
+          'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
           'access-control-allow-headers': 'content-type,accept',
         },
       })
@@ -471,7 +528,7 @@ export async function installApi(page: Page, mock: ApiMock) {
         await fulfill(route, 200, {
           dialog: dialogSummary(dialog),
           messages: dialog.messages,
-          invoices: dialog.invoices,
+          invoices: dialog.invoices.map(invoice => invoicePayload(dialog.id, invoice)),
         })
         return
       }
@@ -510,6 +567,293 @@ export async function installApi(page: Page, mock: ApiMock) {
       }
     }
 
+    const agentResponse = agentRoute(mock, method, path, body)
+    if (agentResponse) {
+      await fulfill(route, agentResponse.status, agentResponse.body)
+      return
+    }
+
     await fulfill(route, 404, { code: 'not_found', message: path })
   })
+}
+
+function invoicePayload(dialogId: string, invoice: InvoiceMock) {
+  return {
+    dialogId,
+    checkedAt: null,
+    expiresAt: null,
+    confirmationUrl: null,
+    deliveryFailure: null,
+    doublePaid: false,
+    stale: false,
+    replacesInvoiceId: null,
+    ...invoice,
+  }
+}
+
+function sessionPayload(mock: ApiMock, dialogId: string) {
+  const dialog = mock.dialogs.find(item => item.id === dialogId)
+  return {
+    id: `session-${dialogId}`,
+    dialogId,
+    messages: mock.agentMessages,
+    draft: mock.agentDraft,
+    refund: mock.agentRefund,
+    invoices: (dialog?.invoices ?? []).map(invoice => invoicePayload(dialogId, invoice)),
+    notices: mock.agentNotices,
+    clientQuestion: mock.agentQuestion,
+    discountHint: mock.agentDiscountHint,
+    pendingChoice: mock.agentChoice && !mock.agentDraft,
+    matches: mock.agentMatches,
+  }
+}
+
+function reprice(draft: Record<string, unknown>) {
+  const lines = Array.isArray(draft.lines) ? draft.lines as Record<string, unknown>[] : []
+  let subtotal = 0
+  for (const line of lines) {
+    const amount = Math.round(Number(line.price) * Number(line.quantity) * 100)
+    line.amount = (amount / 100).toFixed(2)
+    subtotal += amount
+  }
+  const discount = Math.round(Number(draft.discount ?? 0) * 100)
+  draft.subtotal = (subtotal / 100).toFixed(2)
+  draft.amount = ((subtotal - discount) / 100).toFixed(2)
+}
+
+function buildDraft(mock: ApiMock, dialogId: string) {
+  const match = mock.agentMatches[0]
+  const lines = match
+    ? [{
+        catalogItemId: match.id,
+        name: match.name,
+        description: match.description,
+        type: match.type,
+        quantity: '2',
+        price: match.price,
+        vatRate: match.vatRate,
+        manual: false,
+        amount: (Number(match.price) * 2).toFixed(2),
+      }]
+    : []
+  if (mock.agentManual) {
+    lines.push({
+      catalogItemId: null as unknown as string,
+      name: 'Надпись',
+      description: 'Пожелание на торте',
+      type: 'service',
+      quantity: '1',
+      price: '300.00',
+      vatRate: 'none',
+      manual: true,
+      amount: '300.00',
+    })
+  }
+  const draft: Record<string, unknown> = {
+    id: 'draft-1',
+    dialogId,
+    status: 'draft',
+    stale: mock.agentStale,
+    replacesInvoiceId: null,
+    lines,
+    discount: '0.00',
+    discountHint: mock.agentDiscountHint,
+    subtotal: '0.00',
+    amount: '0.00',
+    description: lines.map(line => `${line.name} × ${line.quantity}`).join(', ').slice(0, 128),
+    receiptContact: '',
+    receiptRequired: false,
+    linkTtlNotice: 'Срок ссылки задаёт ЮKassa. Пока шлюз ЮKassa не подключён, после создания платежа показывается срок локальной заглушки: 1 час.',
+    idempotencyKey: 'idem-1',
+    paymentError: null,
+  }
+  reprice(draft)
+  return draft
+}
+
+function agentRoute(mock: ApiMock, method: string, path: string, body: Record<string, unknown>) {
+  if (method === 'POST' && path === '/invoices/sync') {
+    return {
+      status: 200,
+      body: {
+        invoices: mock.dialogs.flatMap(dialog => dialog.invoices.map(invoice => invoicePayload(dialog.id, invoice))),
+      },
+    }
+  }
+
+  const dialogSync = /^\/dialogs\/([^/]+)\/invoices\/sync$/.exec(path)
+  if (method === 'POST' && dialogSync) {
+    const dialogId = decodeURIComponent(dialogSync[1] ?? '')
+    const dialog = mock.dialogs.find(item => item.id === dialogId)
+    return {
+      status: dialog ? 200 : 404,
+      body: dialog
+        ? { invoices: dialog.invoices.map(invoice => invoicePayload(dialog.id, invoice)) }
+        : { code: 'dialog_not_found', message: 'Диалог не найден' },
+    }
+  }
+
+  const invoiceSync = /^\/invoices\/([^/]+)\/sync$/.exec(path)
+  if (method === 'POST' && invoiceSync) {
+    const invoiceId = decodeURIComponent(invoiceSync[1] ?? '')
+    for (const dialog of mock.dialogs) {
+      const invoice = dialog.invoices.find(item => item.id === invoiceId)
+      if (!invoice)
+        continue
+      if (mock.payOnRefresh) {
+        invoice.status = 'paid'
+        invoice.checkedAt = '2026-12-05T12:00:00.000Z'
+      }
+      return { status: 200, body: invoicePayload(dialog.id, invoice) }
+    }
+    return { status: 404, body: { code: 'invoice_not_found', message: 'Счёт не найден' } }
+  }
+
+  const sessionPath = /^\/dialogs\/([^/]+)\/agent\/(session|messages|context|mode)$/.exec(path)
+  if (sessionPath) {
+    const dialogId = decodeURIComponent(sessionPath[1] ?? '')
+    const action = sessionPath[2]
+    if (!mock.agentConnected) {
+      return {
+        status: 409,
+        body: {
+          code: 'yookassa_required',
+          message: 'Подключите ЮKassa, чтобы выставить счёт',
+          connectPath: '/connect/yookassa',
+        },
+      }
+    }
+    if (action === 'messages') {
+      const text = String(body.text ?? '')
+      mock.agentTexts.push(text)
+      mock.agentMessages.push({ id: `u-${mock.agentTexts.length}`, role: 'entrepreneur', text, createdAt: '2026-12-05T11:00:00.000Z' })
+      if (text.includes('Выставить счёт') && mock.agentChoice && !mock.agentDraft) {
+        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Есть неоплаченный счёт. Выставить новый или заменить существующий?', createdAt: '2026-12-05T11:00:01.000Z' })
+      }
+      else if (text.includes('Выставить') || text.includes('Пересоб')) {
+        if (text.includes('Пересоб'))
+          mock.agentStale = false
+        mock.agentDraft = buildDraft(mock, dialogId)
+        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Собрал черновик. Проверьте позиции и нажмите «Подтвердить и отправить».', createdAt: '2026-12-05T11:00:01.000Z' })
+      }
+      else if (text.includes('возврат')) {
+        mock.agentRefund = {
+          id: 'refund-1',
+          invoiceId: mock.dialogs.find(item => item.id === dialogId)?.invoices[0]?.id ?? 'inv-1',
+          full: true,
+          reason: 'Возврат по просьбе предпринимателя',
+          amount: '2500.00',
+          lines: [],
+          status: 'draft',
+          error: null,
+        }
+        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Черновик полного возврата. Сумму считает система.', createdAt: '2026-12-05T11:00:01.000Z' })
+      }
+      else {
+        mock.agentMessages.push({ id: `a-${mock.agentTexts.length}`, role: 'agent', text: 'Могу выставить счёт по переписке, проверить оплату или оформить возврат.', createdAt: '2026-12-05T11:00:01.000Z' })
+      }
+    }
+    if (action === 'context') {
+      mock.agentContextIds = Array.isArray(body.messageIds) ? body.messageIds.map(String) : []
+    }
+    if (action === 'mode') {
+      mock.agentChoice = false
+      mock.agentDraft = buildDraft(mock, dialogId)
+      if (mock.agentDraft)
+        mock.agentDraft.replacesInvoiceId = body.mode === 'replace' ? 'inv-old' : null
+    }
+    if (action === 'session' && mock.agentMessages.length === 0) {
+      mock.agentMessages.push({ id: 'a-open', role: 'agent', text: 'Могу собрать счёт по переписке с клиентом.', createdAt: '2026-12-05T10:00:00.000Z' })
+    }
+    return { status: 200, body: sessionPayload(mock, dialogId) }
+  }
+
+  const patch = /^\/invoices\/([^/]+)$/.exec(path)
+  if (method === 'PATCH' && patch && mock.agentDraft) {
+    const incoming = Array.isArray(body.lines) ? body.lines as Record<string, unknown>[] : []
+    const current = mock.agentDraft.lines as Record<string, unknown>[]
+    mock.agentDraft.lines = incoming.map((line) => {
+      const previous = current.find(item => item.catalogItemId && item.catalogItemId === line.catalogItemId)
+      const manual = line.catalogItemId == null
+      return {
+        ...(previous ?? line),
+        quantity: String(line.quantity ?? previous?.quantity ?? '1'),
+        price: manual ? String(line.price ?? '') : String(previous?.price ?? line.price ?? ''),
+        name: manual ? String(line.name ?? '') : String(previous?.name ?? line.name ?? ''),
+        manual,
+      }
+    })
+    mock.agentDraft.discount = String(body.discount ?? '0.00')
+    mock.agentDraft.description = String(body.description ?? '')
+    mock.agentDraft.receiptContact = String(body.receiptContact ?? '')
+    reprice(mock.agentDraft)
+    return { status: 200, body: mock.agentDraft }
+  }
+
+  const confirm = /^\/invoices\/([^/]+)\/confirm$/.exec(path)
+  if (method === 'POST' && confirm) {
+    mock.agentConfirmCalls += 1
+    if (mock.agentPaymentError && mock.agentConfirmCalls === 1) {
+      return {
+        status: 422,
+        body: { code: 'payment_failed', message: mock.agentPaymentError, draft: mock.agentDraft },
+      }
+    }
+    const dialogId = String(mock.agentDraft?.dialogId ?? mock.dialogs[0]?.id ?? '')
+    const dialog = mock.dialogs.find(item => item.id === dialogId)
+    const existing = dialog?.invoices.find(item => item.id === 'issued-1')
+    if (existing) {
+      return {
+        status: 200,
+        body: { invoice: invoicePayload(dialogId, existing), deliveryFailure: existing.deliveryFailure ?? null, alreadyConfirmed: true },
+      }
+    }
+    const issued: InvoiceMock = {
+      id: 'issued-1',
+      description: String(mock.agentDraft?.description ?? 'Счёт'),
+      amount: String(mock.agentDraft?.amount ?? '0.00'),
+      status: 'pending',
+      createdAt: '2026-12-05T11:05:00.000Z',
+      expiresAt: '2026-12-05T12:05:00.000Z',
+      confirmationUrl: 'https://example.invalid/pay/local-1',
+      deliveryFailure: mock.agentDeliveryFailure,
+      checkedAt: '2026-12-05T11:05:00.000Z',
+    }
+    dialog?.invoices.push(issued)
+    mock.agentDraft = null
+    return {
+      status: 200,
+      body: { invoice: invoicePayload(dialogId, issued), deliveryFailure: mock.agentDeliveryFailure, alreadyConfirmed: false },
+    }
+  }
+
+  const refund = /^\/refunds\/([^/]+)\/confirm$/.exec(path)
+  if (method === 'POST' && refund && mock.agentRefund) {
+    mock.agentRefund.status = 'confirmed'
+    const dialog = mock.dialogs[0]
+    const invoice = dialog?.invoices[0]
+    if (invoice)
+      invoice.status = 'refunded'
+    return {
+      status: 200,
+      body: {
+        invoice: invoice && dialog ? invoicePayload(dialog.id, invoice) : { id: 'inv', dialogId: dialog?.id ?? '', description: '', amount: '0.00', status: 'refunded', createdAt: '2026-12-05T11:00:00.000Z' },
+        refund: mock.agentRefund,
+      },
+    }
+  }
+
+  if (method === 'POST' && /^\/dialogs\/[^/]+\/templates\/(payment-received|refund)$/.test(path)) {
+    const dialogId = path.split('/')[2] ?? ''
+    mock.sentMessages.push({ dialogId, text: String(body.text ?? '') })
+    return {
+      status: 200,
+      body: {
+        dialog: dialogSummary(mock.dialogs.find(item => item.id === dialogId) ?? mock.dialogs[0]!),
+        messages: [],
+      },
+    }
+  }
+
+  return null
 }

@@ -1,16 +1,26 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { BOT_QUERY_KEY, fetchBot } from '~/shared/api/bot'
 import { fetchDialogs } from '~/shared/api/dialogs'
-import { DIALOGS_KEY } from '../model/dialog-cache'
+import { syncInvoices } from '~/shared/api/invoices'
+import { DIALOGS_KEY, storeInvoices } from '../model/dialog-cache'
 import { useDialogEvents } from '../model/useDialogEvents'
+import AgentPanel from './AgentPanel.vue'
 import DialogList from './DialogList.vue'
 import DialogPanel from './DialogPanel.vue'
 
 const route = useRoute()
+const queryClient = useQueryClient()
 const openId = computed(() => typeof route.query.dialog === 'string' && route.query.dialog
   ? route.query.dialog
   : null)
+const agentOpen = ref(false)
+const selectedMessageIds = ref<string[]>([])
+
+watch(openId, () => {
+  agentOpen.value = false
+  selectedMessageIds.value = []
+})
 
 const bot = useQuery({ queryKey: BOT_QUERY_KEY, queryFn: fetchBot })
 const dialogs = useQuery({ queryKey: DIALOGS_KEY, queryFn: fetchDialogs })
@@ -24,6 +34,20 @@ const botLink = computed(() => bot.data.value?.link ?? '')
 const botLinkText = computed(() => bot.data.value?.username
   ? `t.me/${bot.data.value.username}`
   : '')
+
+watch(connected, (value) => {
+  if (!value)
+    return
+  void syncInvoices()
+    .then(synced => storeInvoices(queryClient, synced.invoices))
+    .catch(() => undefined)
+})
+
+function toggleMessage(id: string) {
+  selectedMessageIds.value = selectedMessageIds.value.includes(id)
+    ? selectedMessageIds.value.filter(item => item !== id)
+    : [...selectedMessageIds.value, id]
+}
 </script>
 
 <template>
@@ -48,7 +72,7 @@ const botLinkText = computed(() => bot.data.value?.username
       </UButton>
     </div>
 
-    <div v-else :class="$style.workspace">
+    <div v-else :class="[$style.workspace, agentOpen && $style['with-agent']]">
       <aside :class="$style.side">
         <p v-if="!connected" :class="$style.warning" role="status">
           Бот отключён, новые сообщения не приходят и ответить нельзя.
@@ -68,7 +92,22 @@ const botLinkText = computed(() => bot.data.value?.username
         <DialogList v-else :dialogs="list" :open-id="openId" />
       </aside>
 
-      <DialogPanel v-if="openId" :key="openId" :dialog-id="openId" :can-reply="connected" />
+      <DialogPanel
+        v-if="openId"
+        :key="openId"
+        :dialog-id="openId"
+        :can-reply="connected"
+        :agent-open="agentOpen"
+        :selected-message-ids="selectedMessageIds"
+        @open-agent="agentOpen = true"
+        @toggle-message="toggleMessage"
+      />
+      <AgentPanel
+        v-if="openId && agentOpen"
+        :dialog-id="openId"
+        :selected-message-ids="selectedMessageIds"
+        @close="agentOpen = false"
+      />
       <div v-else :class="$style.placeholder">
         Выберите диалог слева
       </div>
@@ -135,6 +174,10 @@ const botLinkText = computed(() => bot.data.value?.username
 
 .link {
   color: var(--app-link);
+}
+
+.with-agent {
+  grid-template-columns: 240px minmax(0, 1fr) minmax(280px, 380px);
 }
 
 .placeholder {

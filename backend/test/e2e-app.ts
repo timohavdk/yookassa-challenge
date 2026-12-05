@@ -5,14 +5,19 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { TELEGRAM_CLIENT, TelegramClient } from '../src/bot/application/telegram-client';
 import { configureApp } from '../src/configure-app';
+import { YOOKASSA_READINESS, YooKassaReadiness } from '../src/invoices/application/yookassa-readiness';
 
 export const PASSWORD = 'secret12';
 
-export async function createTelegramApp(telegram: TelegramClient): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+export async function createTelegramApp(
+  telegram: TelegramClient,
+  yookassa?: YooKassaReadiness,
+): Promise<INestApplication> {
+  const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(TELEGRAM_CLIENT)
-    .useValue(telegram)
-    .compile();
+    .useValue(telegram);
+  if (yookassa) builder.overrideProvider(YOOKASSA_READINESS).useValue(yookassa);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
   await app.init();
@@ -22,6 +27,12 @@ export async function createTelegramApp(telegram: TelegramClient): Promise<INest
 export async function resetDatabase(app: INestApplication): Promise<void> {
   await app.get(DataSource).query(`
     TRUNCATE TABLE
+      agent_messages,
+      agent_sessions,
+      refund_lines,
+      refunds,
+      invoice_lines,
+      invoices,
       dialog_messages,
       telegram_updates,
       dialogs,
@@ -82,6 +93,8 @@ export function e2eSessions(app: INestApplication, prefix: string) {
     return {
       get: (path: string) => request(server).get(path).set('Cookie', header),
       post: (path: string) => request(server).post(path).set('Cookie', header),
+      put: (path: string) => request(server).put(path).set('Cookie', header),
+      patch: (path: string) => request(server).patch(path).set('Cookie', header),
       delete: (path: string) => request(server).delete(path).set('Cookie', header),
     };
   }
